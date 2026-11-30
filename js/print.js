@@ -12,8 +12,8 @@ export const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspd
   const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => { jspdfP = null; rej(new Error('PDF maker did not load')); };
   document.head.append(s);
 })));
-export async function logoData() {
-  try { const b = await (await fetch('img/logo.jpg')).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (e) { return null; }
+export async function logoData(src = 'img/logo.jpg') {
+  try { const b = await (await fetch(src)).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (e) { return null; }
 }
 
 // Receipt-sized PDF (80 mm wide), saved or shared.

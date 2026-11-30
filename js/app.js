@@ -17,18 +17,19 @@ import { vMoney } from './views/money.js';
 import { vDash } from './views/dash.js';
 import { vStock, lowStock } from './views/stock.js';
 import { vCustomers } from './views/customers.js';
+import { vEvents, vTeam } from './views/events.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
 
-const floor = u => !['kitchen', 'bar'].includes(u.role), till = u => ['owner', 'manager', 'cashier'].includes(u.role);
+const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), till = u => ['owner', 'manager', 'cashier'].includes(u.role);
 const NAV = [
   ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
   ['tables', 'Tables', 'tables', floor],
   ['orders', 'Bills', 'orders', floor],
   ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', () => true],
-  ['docs', 'Catering', 'docs', till],
+  ['docs', 'Bailey Caters', 'docs', u => till(u) || u.role === 'event_lead'],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
@@ -61,9 +62,9 @@ function screen() {
   if (needsSetup()) return vSetup();
   if (!A.user) return vLogin();
   const u = A.user;
-  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : 'kitchen';
+  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: vDocs, money: vMoney, dash: vDash, stock: vStock, customers: vCustomers }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers }[A.view] || vTables;
   return shell(v());
 }
 

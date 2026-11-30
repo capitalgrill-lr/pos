@@ -2,7 +2,22 @@
 import * as S from './store.js';
 import { sha256, randomSalt, dayKey, nowIso, pad, stableId } from './util.js';
 
-export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar' };
+export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar', event_lead: 'Event supervisor', event: 'Event staff' };
+export const UNITS = ['Capital Grill', 'Bailey Caters'];
+export const isEventRole = r => r === 'event' || r === 'event_lead';
+// The two businesses that issue documents. Bailey Caters is Capital Grill's catering and events business.
+export function brand(key) {
+  const s = settings();
+  if (key === 'bailey') {
+    const b = { ...BAILEY, ...(s.bailey || {}) };
+    for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
+    return { key: 'bailey', logo: 'img/bailey.jpg', color: [184, 146, 42], dark: [17, 20, 32], ...b };
+  }
+  return { key: 'cg', name: bizName(), tagline: 'Restaurant · Bar · Lounge · Guesthouse', logo: 'img/logo.jpg', color: [207, 58, 34], dark: [18, 14, 13],
+    address: s.address, phone: s.phone, email: s.email, om: s.om, momo: s.momo, bank: s.bank, tin: s.tin };
+}
+export const BAILEY = { name: 'Bailey Caters', tagline: 'Great Food · Good People', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
+  terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
 export const AREAS = ['Food', 'Drinks', 'Rooms'];
 export const PLACES = ['Restaurant', 'Bar', 'Lounge', 'Guesthouse'];
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
@@ -74,6 +89,8 @@ export async function findManagerByPin(pin) {
   return null;
 }
 export const activeStaff = () => S.all('staff', s => s.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+// People who can sign in on a till (event staff without a PIN cannot).
+export const loginStaff = () => activeStaff().filter(s => s.pin_hash);
 
 export function log(action, detail) {
   S.save('activity_log', { at: nowIso(), staff_name: S.ctx.actor || '', action, detail: detail || '' });

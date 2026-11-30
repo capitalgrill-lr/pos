@@ -7,7 +7,7 @@ import { debounce } from './util.js';
 
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
   'orders', 'order_items', 'payments', 'kitchen_tickets', 'reservations', 'rooms', 'stays', 'documents',
-  'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log'];
+  'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log', 'events'];
 
 export const status = { syncing: false, last: 0, error: '', online: navigator.onLine };
 let sb = null, live = null, timer = null;
@@ -35,7 +35,10 @@ async function hasSession() {
   try { const { data } = await client().auth.getSession(); return !!data.session; } catch (e) { return false; }
 }
 
+const SCHEMA = /could not find the .*(column|table)|does not exist|schema cache|violates check constraint/i;
+let keepErr = '';
 async function push() {
+  keepErr = '';
   const items = S.outboxItems(); if (!items.length) return;
   const byTable = {};
   for (const [key, o] of items) (byTable[o.t] = byTable[o.t] || []).push([key, o]);
@@ -54,7 +57,10 @@ async function push() {
         const r = await client().from(t).upsert([o.row], { onConflict: 'id' }).select();
         if (!r.error) { await S.markPushed(key, o.rev); if (r.data) await S.applyRemote(t, r.data); }
         else if (/network|fetch|Failed/i.test(r.error.message || '')) throw r.error;
-        else {
+        else if (SCHEMA.test(r.error.message || '') || /^(PGRST20[45]|42P01|42703)$/.test(r.error.code || '')) {
+          // The database has not been updated for this version yet: keep the record and try again later.
+          await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: r.error.message }); keepErr = 'Database update needed (see Settings → Device & sync)';
+        } else {
           const errs = S.meta.syncErrors || [];
           errs.push({ at: Date.now(), table: t, id: o.row.id, msg: r.error.message });
           await S.setMeta('syncErrors', errs.slice(-50));
@@ -65,11 +71,14 @@ async function push() {
   }
 }
 
+let pullSchemaErr = false;
 async function pull() {
+  pullSchemaErr = false;
   for (const t of TABLES) {
     let cur = S.meta['cur_' + t] || '1970-01-01T00:00:00Z';
     for (let guard = 0; guard < 200; guard++) {
       const { data, error } = await client().from(t).select('*').gt('updated_at', cur).order('updated_at', { ascending: true }).limit(1000);
+      if (error && (SCHEMA.test(error.message || '') || /^(PGRST205|42P01)$/.test(error.code || ''))) { await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: error.message }); pullSchemaErr = true; break; }
       if (error) throw error;
       if (!data || !data.length) break;
       await S.applyRemote(t, data);
@@ -98,7 +107,8 @@ export async function run() {
     await push();
     await pull();
     startLive();
-    status.last = Date.now(); status.error = '';
+    status.last = Date.now(); status.error = keepErr || (pullSchemaErr ? 'Database update needed (see Settings → Device & sync)' : '');
+    if (!keepErr && !pullSchemaErr && S.meta.dbUpdate) await S.setMeta('dbUpdate', null);
   } catch (e) {
     status.error = (e && e.message) || String(e);
   } finally {
@@ -121,6 +131,7 @@ export async function firstPull(onStep) {
     let cur = '1970-01-01T00:00:00Z';
     for (let guard = 0; guard < 200; guard++) {
       const { data, error } = await client().from(t).select('*').gt('updated_at', cur).order('updated_at', { ascending: true }).limit(1000);
+      if (error && (SCHEMA.test(error.message || '') || /^(PGRST205|42P01)$/.test(error.code || ''))) { await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: error.message }); pullSchemaErr = true; break; }
       if (error) throw error;
       if (!data || !data.length) break;
       await S.applyRemote(t, data);

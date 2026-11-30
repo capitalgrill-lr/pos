@@ -8,6 +8,16 @@ import { dayMoney } from './money.js';
 import { docTotals } from './docs.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { sendMenu } from '../send.js';
+import { eventMoney } from './events.js';
+
+// Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
+function bcCard(D) {
+  const set = new Set(D), t = M.today(), wk = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const ev = S.all('events', e => e.status !== 'Cancelled' && set.has(e.date)), mm = ev.map(eventMoney);
+  const next = S.all('events', e => e.date >= t && e.date <= wk && !['Cancelled', 'Done'].includes(e.status)).sort((a, b) => a.date.localeCompare(b.date));
+  return `<div class="card" style="border-color:#e2cf94"><small class="mut">Bailey Caters</small><div class="big num">${usd(mm.reduce((a, m) => a + m.income, 0))}</div>
+    <span class="mut small">${ev.length} event(s) · profit ${usd(mm.reduce((a, m) => a + m.profit, 0))}${next.length ? '<br>Next: ' + esc(next[0].name) + ' on ' + esc(next[0].date) + (next.length > 1 ? ' (+' + (next.length - 1) + ' this week)' : '') : ''}</span></div>`;
+}
 
 let period = 'today', tab = 'overview', who = '';
 const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month']];
@@ -76,6 +86,7 @@ export function vDash() {
       <div class="card"><small class="mut">Expenses</small><div class="big num">${usd(s.expU)}</div><span class="mut small">+ ${lrd(s.expL)}</span></div>
       <div class="card"><small class="mut">Open bills now</small><div class="big num">${usd(openU)}</div><span class="mut small">${open.length} not paid yet</span></div>
       <div class="card"><small class="mut">Owed on invoices</small><div class="big num">${usd(owed)}</div><span class="mut small">catering & accounts</span></div>
+      ${bcCard(D)}
       <div class="card"><small class="mut">Now</small><div class="big num">${atWork.length} at work</div><span class="mut small">${inRooms.length}/${rooms.length} rooms taken${s.voided.length ? ' · ' + s.voided.length + ' voided sale(s)' : ''}</span></div></div>
     <div class="grid2" style="gap:14px;margin-top:14px;align-items:start">
       <div class="card"><h2>Sales by area</h2>${bars(Object.entries(s.area).sort((a, b) => b[1] - a[1]), usd)}</div>

@@ -176,6 +176,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar .bt{height:12px;background:var(--line);border-radius:99px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--flame);border-radius:99px}
 .nav{overflow-y:auto}
 .scanbar{display:flex;gap:8px;width:100%;max-width:640px;margin:0 auto 14px}.scanbar input{flex:1;min-width:0}.scanbar .btn{flex:none}
+/* ---------- Bailey Caters ---------- */
+.bc-head{display:flex;align-items:center;gap:14px;margin-bottom:12px;padding:10px 14px;border-radius:16px;background:#111420;color:#e9d9a6}
+.bc-head img{height:58px;border-radius:8px}.bc-head h1,.bc-head h2{color:#e9c868}.bc-head .mut{color:#c9b98a}
+.card .bc-head{margin:-4px -4px 10px}
+.evdate{flex:none;width:52px;height:56px;border-radius:12px;background:#111420;color:#e9c868;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.evdate b{font-size:22px}.evdate small{font-size:11px;text-transform:uppercase;margin-top:3px}
+.idc-wrap.bz .idc-top{background:#111420;border-bottom-color:#b8922a}.idc-wrap.bz .idc-top img{height:34px}
+.idc-wrap.bz .idc-role{color:#9a7a1f}.idc-wrap.bz .idc-photo{border-color:#b8922a}.idc-wrap.bz .idc.back{border-top-color:#b8922a}
 /* ---------- staff ID card preview ---------- */
 .idc-wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
 .idc{width:342px;height:216px;border-radius:12px;border:1px solid #ddd;background:#fff;box-shadow:var(--sh);overflow:hidden;position:relative;color:#141010;font-size:11px}

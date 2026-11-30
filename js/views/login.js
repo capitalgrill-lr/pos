@@ -7,7 +7,7 @@ import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 let pick = null, pin = '', msg = '', tries = 0, lockUntil = 0;
 
 export function vLogin() {
-  const staff = M.activeStaff();
+  const staff = M.loginStaff();
   if (!pick) return `<div class="login"><img src="img/logo.jpg" alt="Capital Grill"><h1>Who is working?</h1>
     <p class="sub">${esc(M.bizName())} · ${esc((S.meta.device || {}).name || '')}</p>
     <div class="scanbar"><input id="lg-id" placeholder="Scan or type your ID number (CG-0001)" autocomplete="off" data-enter="lg_idgo">${'BarcodeDetector' in window ? '<button class="btn" data-act="lg_cam">📷 Scan card</button>' : ''}<button class="btn" data-act="lg_idgo">Go</button></div>
@@ -43,7 +43,7 @@ acts.lg_go = async () => {
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
   try { localStorage.setItem('cgpos-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
-  A.view = s.role === 'kitchen' || s.role === 'bar' ? 'kitchen' : s.role === 'owner' ? 'dash' : 'tables';
+  A.view = s.role === 'kitchen' || s.role === 'bar' ? 'kitchen' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : 'tables';
   toast('Welcome, ' + s.name + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
 };

@@ -8,12 +8,12 @@ import { importPanel } from './importer.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 
 let tab = 'business';
-const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['device', 'Device & sync'], ['import', 'Old data']];
+const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['bailey', 'Bailey Caters'], ['device', 'Device & sync'], ['import', 'Old data']];
 
 export function vSettings() {
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS.map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${({ business, staff, tables, menu, device, import: importPanel })[tab]()}`;
+    ${({ business, staff, tables, menu, device, import: importPanel, bailey })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
 
@@ -39,25 +39,50 @@ acts.st_biz = async () => {
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
 };
 
+// ---------- Bailey Caters (catering & events business under Capital Grill) ----------
+function bailey() {
+  const b = M.brand('bailey'), raw = { ...M.BAILEY, ...(M.settings().bailey || {}) }, owner = (S.meta.account || {}).role === 'owner';
+  return `<div class="card" style="max-width:760px"><div class="bc-head" style="margin-bottom:6px"><img src="img/bailey.jpg" alt=""><div><h2 style="margin:0">${esc(b.name)}</h2><span class="mut small">${esc(b.tagline)} · shown on its quotations, proformas, invoices, event sheets and staff ID cards</span></div></div>
+    ${owner ? '' : '<div class="info">Only the owner login can change these.</div>'}
+    <p class="mut small">Leave a box empty to use Capital Grill's details for it.</p>
+    <div class="grid2">${[['name', 'Business name'], ['tagline', 'Slogan'], ['phone', 'Phone'], ['email', 'Email'], ['address', 'Address'], ['tin', 'TIN (tax number)'], ['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo merchant number'], ['bank', 'Bank details']]
+      .map(([k, l]) => `<label class="f">${l}<input id="bc-${k}" value="${esc(raw[k] || '')}" placeholder="${esc(k === 'name' || k === 'tagline' ? '' : (M.settings()[k] || ''))}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
+    <label class="f">Terms on quotations<textarea id="bc-terms_quote" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_quote || '')}</textarea></label>
+    <label class="f">Terms on proforma invoices<textarea id="bc-terms_proforma" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_proforma || '')}</textarea></label>
+    ${owner ? '<button class="btn pri" data-act="st_bailey">Save Bailey Caters details</button>' : ''}</div>`;
+}
+acts.st_bailey = async () => {
+  const b = {}; for (const k of ['name', 'tagline', 'phone', 'email', 'address', 'tin', 'om', 'momo', 'bank', 'terms_quote', 'terms_proforma']) b[k] = $('#bc-' + k).value.trim();
+  if (!b.name) b.name = 'Bailey Caters';
+  try { await Y.saveBusinessSettings({ ...M.settings(), bailey: b }); M.log('Changed Bailey Caters details'); toast('Saved'); render(); }
+  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save these details'); }
+};
+
 // ---------- staff ----------
 function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
-    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
+    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${s.unit === 'Bailey Caters' ? ' <span class="tag gold">Bailey Caters</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
     <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
 }
 let newPhoto;
 acts.sf_edit = el => {
   const s = el.dataset.id ? S.get('staff', el.dataset.id) : null, meOwner = A.user.role === 'owner';
   newPhoto = undefined;
-  const roles = Object.entries(M.ROLES).filter(([k]) => k !== 'owner' || meOwner || (s && s.role === 'owner'));
+  const presetUnit = el.dataset.unit || (s ? s.unit || 'Capital Grill' : 'Capital Grill'), presetRole = el.dataset.role || (s ? s.role : 'server');
+  // cashiers (on the Bailey Caters page) can only add event staff
+  const roles = Object.entries(M.ROLES).filter(([k]) => (k !== 'owner' || meOwner || (s && s.role === 'owner')) && (M.isMgr(A.user) || M.isEventRole(k)));
   openModal(`${mhead(s ? 'Edit ' + esc(s.name) + (s.staff_no ? ' · ' + esc(s.staff_no) : '') : 'Add staff')}
     <div class="row" style="align-items:center;margin-bottom:12px"><div id="sf-ph" style="flex:none;width:72px;height:90px;border-radius:10px;background:var(--line) center/cover;${s && s.photo ? `background-image:url(${s.photo})` : ''}"></div>
       <div><label class="btn sm" style="display:inline-flex">${s && s.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" capture="user" data-in="sf_photo" style="display:none"></label>
       <p class="mut small" style="margin:6px 0 0">${s && s.staff_no ? 'ID number ' + esc(s.staff_no) : 'An ID number is given when you save.'}</p></div></div>
     <div class="grid2"><label class="f">Full name (as on the ID card)<input id="sf-name" value="${esc(s ? s.name : '')}" autofocus></label>
-    <label class="f">Role<select id="sf-role">${roles.map(([k, l]) => `<option value="${k}" ${(s ? s.role : 'server') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label class="f">${s ? 'New PIN (leave empty to keep)' : 'PIN (4 to 6 numbers)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
+    <label class="f">Role<select id="sf-role">${roles.map(([k, l]) => `<option value="${k}" ${presetRole === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="f">Works for<select id="sf-unit">${M.UNITS.map(u => `<option ${presetUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+    <label class="f">${s ? (s.pin_hash ? 'New PIN (leave empty to keep)' : 'PIN (only if they will use the tills)') : 'PIN (4 to 6 numbers · not needed for event staff)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
+    <label class="f">Skills / jobs they can do<input id="sf-skills" value="${esc(s ? s.skills || '' : '')}" placeholder="Waiter, cook, usher, decorator…"></label>
+    <div class="row"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
+      <label class="f" style="margin:0">Per<select id="sf-per">${['event', 'day', 'hour', 'month'].map(u => `<option ${(s ? s.pay_unit : (M.isEventRole(presetRole) ? 'event' : 'month')) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
     <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
     <label class="f">Phone<input id="sf-phone" type="tel" value="${esc(s ? s.phone || '' : '')}"></label>
     <label class="f">Status<select id="sf-active"><option value="1">Working here</option><option value="0" ${s && s.active === false ? 'selected' : ''}>Left / switched off</option></select></label></div>
@@ -73,12 +98,16 @@ acts.sf_save = async el => {
   const s = el.dataset.id ? S.get('staff', el.dataset.id) : null;
   const name = $('#sf-name').value.trim(), role = $('#sf-role').value, pin = $('#sf-pin').value.trim(), active = $('#sf-active').value === '1';
   if (!name) return toast('Enter the name');
-  if ((!s || pin) && !/^\d{4,6}$/.test(pin)) return toast('The PIN must be 4 to 6 numbers');
+  const needPin = !s && !M.isEventRole(role) || (s && !s.pin_hash && !M.isEventRole(role));
+  if ((needPin || pin) && !/^\d{4,6}$/.test(pin)) return toast('The PIN must be 4 to 6 numbers' + (needPin ? ' (this role signs in to the tills)' : ''));
+  if (role === 'event' && pin) return toast('Event staff do not sign in. Leave the PIN empty, or make them Event supervisor.');
   if (s && s.role === 'owner' && A.user.role !== 'owner') return toast('Only the owner can change the owner');
   const mgrs = S.all('staff', x => M.isMgr(x) && x.active !== false && (!s || x.id !== s.id));
   if (s && M.isMgr(s) && (!['owner', 'manager'].includes(role) || !active) && !mgrs.length) return toast('Keep at least one owner or manager');
   if (pin) for (const x of S.all('staff')) if ((!s || x.id !== s.id) && await M.checkPin(x, pin)) return toast('Choose a different PIN');
-  const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null }, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
+  const rate = $('#sf-rate').value;
+  const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null,
+    unit: $('#sf-unit').value, skills: $('#sf-skills').value.trim() || null, pay_rate: rate === '' ? null : Number(rate), pay_unit: $('#sf-per').value }, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
   ensureStaffNo(row);
   S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ') · ' + row.staff_no);
   render();
@@ -163,6 +192,7 @@ function device() {
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
+    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database (Bailey Caters events). Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the file <b>supabase/update-2-bailey-caters.sql</b> from GitHub, then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
     <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
     ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
