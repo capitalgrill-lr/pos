@@ -4,6 +4,7 @@ import * as M from '../model.js';
 import { esc, toast } from '../util.js';
 import { acts, openModal, mhead } from '../ui.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
+import { sendMenu } from '../send.js';
 
 // ---------- ID numbers: CG-0001, CG-0002 … ----------
 export function nextStaffNo() {
@@ -58,9 +59,9 @@ export function showCard(staffId) {
   const st = S.get('staff', staffId); if (!st) return;
   openModal(`${mhead('ID card · ' + esc(st.name))}${cardHtml(st)}
     ${st.photo ? '' : '<p class="mut small">Tip: add a photo in the staff details (Edit → Photo) so it shows on the card.</p>'}
-    <div class="row" style="margin-top:12px"><button class="btn pri" data-act="idc_pdf" data-id="${st.id}">PDF (card size)</button><button class="btn" data-act="idc_a4" data-id="${st.id}">PDF on A4 paper</button></div>`, { wide: true });
+    <div class="row" style="margin-top:12px"><button class="btn pri" data-act="idc_pdf" data-id="${st.id}">Card size: WhatsApp / PDF / Print</button><button class="btn" data-act="idc_a4" data-id="${st.id}">PDF on A4 paper</button></div>`, { wide: true });
 }
-acts.idc_pdf = el => cardPdf([S.get('staff', el.dataset.id)], 'card').catch(e => toast(e.message));
+acts.idc_pdf = el => { const st = S.get('staff', el.dataset.id); sendMenu({ title: 'ID card ' + (st.staff_no || '') + ' ' + st.name, phone: st.phone, phoneLabel: 'WhatsApp number (staff or print shop)', message: `${st.name}, your ${M.bizName()} staff ID card (${st.staff_no}) is attached.`, makePdf: () => cardPdf([st], 'card') }); };
 acts.idc_a4 = el => cardPdf([S.get('staff', el.dataset.id)], 'a4').catch(e => toast(e.message));
 
 // ---------- PDF: real card size 85.6 × 54 mm ----------

@@ -3,8 +3,9 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
-import { openPay, showReceipt } from './pay.js';
-import { printText, shareText } from '../print.js';
+import { openPay, showReceipt, phoneFor } from './pay.js';
+import { printText, receiptPdf } from '../print.js';
+import { sendMenu } from '../send.js';
 import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
 
@@ -152,8 +153,10 @@ acts.od_bill = () => {
   const o = order(); if (!o) return;
   const txt = M.receiptText(o, M.orderLines(o.id), [], { bill: true });
   openModal(`${mhead('Bill · ' + esc(o.table_label || o.number))}<pre class="rcpt">${esc(txt)}</pre>
-    <div class="row" style="margin-top:12px"><button class="btn" data-act="od_billprint">Print</button><button class="btn" data-act="od_billshare">Share</button></div>`);
-  acts.od_billprint = () => printText(txt); acts.od_billshare = () => shareText(txt, 'Bill ' + o.number);
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="od_billprint">🖨 Print</button><button class="btn go" data-act="od_billshare">💬 WhatsApp / PDF</button></div>`);
+  acts.od_billprint = () => printText(txt);
+  acts.od_billshare = () => sendMenu({ title: 'Bill ' + o.number, phone: phoneFor(o), print: () => printText(txt),
+    message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptPdf(txt, 'Bill ' + o.number + '.pdf') });
 };
 
 acts.od_pay = () => { const o = order(); if (o) { A.sheet = false; openPay(o.id); } };

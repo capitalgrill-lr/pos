@@ -28,7 +28,18 @@ export async function receiptPdf(text, filename, withLogo = true) {
   await saveBlob(d.output('blob'), filename, 'application/pdf');
 }
 
+// While capturing, PDF makers hand their file back instead of saving it (used by the Send window).
+let capturing = null;
+export async function capturePdf(make) {
+  capturing = {}; try { await make(); return capturing.blob ? capturing : null; } finally { capturing = null; }
+}
+export function downloadBlob(blob, filename) {
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
 export async function saveBlob(blob, filename, type) {
+  if (capturing) { capturing.blob = blob; capturing.filename = filename; return; }
   const file = new File([blob], filename, { type });
   if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: filename }); return; } catch (e) { if (e.name === 'AbortError') return; }

@@ -3,7 +3,8 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
-import { printText, receiptPdf, shareText } from '../print.js';
+import { printText, receiptPdf } from '../print.js';
+import { sendMenu } from '../send.js';
 import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 
@@ -109,6 +110,11 @@ acts.py_chok = () => {
 };
 acts.py_finish = () => finish();
 
+// The customer's phone, if we know it (linked customer or room guest).
+export function phoneFor(o) {
+  const c = o.customer_id && S.get('customers', o.customer_id); if (c && c.phone) return c.phone;
+  const st = S.all('stays', x => x.order_id === o.id && x.phone)[0]; return st ? st.phone : '';
+}
 // ---------- loyalty points ----------
 function custBox(s) {
   const val = Number(M.settings().pts) || 0, c = s.o.customer_id && S.get('customers', s.o.customer_id);
@@ -151,12 +157,12 @@ export function showReceipt(orderId, fresh = false) {
   openModal(`${mhead(fresh ? 'Paid ✓' : 'Receipt ' + esc(o.number))}
     ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
     <pre class="rcpt">${esc(txt)}</pre>
-    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="rc_print">Print</button><button class="btn" data-act="rc_pdf">PDF</button><button class="btn" data-act="rc_share">Share</button></div>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="rc_print">🖨 Print</button><button class="btn go" data-act="rc_send">💬 WhatsApp / PDF</button></div>
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
     <button class="btn pri block" style="margin-top:10px" data-act="mclose">Done</button>`);
   acts.rc_print = () => printText(txt);
-  acts.rc_pdf = () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf').catch(e => toast(e.message));
-  acts.rc_share = () => shareText(txt, 'Receipt ' + o.number);
+  acts.rc_send = () => sendMenu({ title: 'Receipt ' + o.number, phone: phoneFor(o), print: () => printText(txt),
+    message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf') });
   acts.rc_void = async () => {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);

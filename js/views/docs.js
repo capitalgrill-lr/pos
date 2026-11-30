@@ -6,6 +6,7 @@ import { $, esc, usd, lrd, money, nowIso, toast, uuid } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } from '../ui.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { findOrCreate } from './customers.js';
+import { sendMenu } from '../send.js';
 
 const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
 const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
@@ -148,7 +149,7 @@ function view(id) {
     ${t.pays.map(p => `<tr><td class="mut">Paid ${esc(p.received_at.slice(0, 10))} · ${esc(p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</td><td class="n mut">−${money(p.amount, p.currency)}</td></tr>`).join('')}
     ${t.pays.length ? `<tr><td><b>Balance</b></td><td class="n"><b>${fmt(t.balance, d.currency)}</b></td></tr>` : ''}</tbody></table>
     <div class="grid2" style="gap:10px;margin-top:14px">
-      <button class="btn" data-act="dc_pdf" data-id="${d.id}">PDF / share</button>
+      <button class="btn go" data-act="dc_pdf" data-id="${d.id}">💬 WhatsApp / PDF / Print</button>
       ${d.status !== 'Cancelled' ? `<button class="btn" data-act="dc_edit" data-id="${d.id}">Edit</button>` : ''}
       ${d.type === 'quote' && d.status !== 'Cancelled' ? `<button class="btn" data-act="dc_conv" data-id="${d.id}" data-v="proforma">Make proforma</button>` : ''}
       ${d.type !== 'invoice' && d.status !== 'Cancelled' ? `<button class="btn go" data-act="dc_conv" data-id="${d.id}" data-v="invoice">Make invoice</button>` : ''}
@@ -249,9 +250,13 @@ acts.bi_go = async el => {
 };
 
 // ---------------- A4 PDF ----------------
-acts.dc_pdf = async el => {
-  const d = S.get('documents', el.dataset.id);
-  try { await docPdf(d); } catch (e) { toast(e.message); }
+acts.dc_pdf = el => {
+  const d = S.get('documents', el.dataset.id), t = docTotals(d), st = M.settings(), name = d.customer.name || d.customer.org || '';
+  const msg = [`Hello ${name},`, '', `Here is your ${TYPES[d.type].toLowerCase()} *${d.number}* from *${M.bizName()}*${d.event.name ? ' for ' + d.event.name + (d.event.date ? ' on ' + d.event.date : '') : ''}.`,
+    `Total: *${fmt(t.total, d.currency)}*`, d.type !== 'invoice' && t.deposit ? `Deposit to confirm: ${fmt(t.deposit, d.currency)}` : '', t.paid > 0 ? `Paid: ${fmt(t.paid, d.currency)} · Balance: *${fmt(t.balance, d.currency)}*` : '',
+    d.due_date && d.type !== 'quote' ? `Please pay by ${d.due_date}.` : '', d.valid_until && d.type === 'quote' ? `Valid until ${d.valid_until}.` : '', '',
+    `Orange Money merchant ${st.om} · MTN MoMo ${st.momo}`, '', 'Thank you!'].filter((x, i, a) => x || (a[i - 1] && i < a.length - 1)).join('\n');
+  sendMenu({ title: TYPES[d.type] + ' ' + d.number, phone: d.customer.phone, message: msg, makePdf: () => docPdf(d) });
 };
 export async function docPdf(d) {
   await loadPdf();

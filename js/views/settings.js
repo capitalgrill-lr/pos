@@ -24,7 +24,7 @@ function business() {
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
     <div class="card" style="max-width:720px"><h2>Business details</h2>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="grid2" style="margin-top:12px">
-    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts]]
+    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts], ['owner_wa', "Owner's WhatsApp number (for daily reports)", s.owner_wa]]
       .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
     ${M.isMgr(A.user) ? `<div class="card" style="max-width:720px;margin-top:16px"><h2>Backup</h2>
@@ -34,7 +34,7 @@ function business() {
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
 acts.st_biz = async () => {
   const g = k => $('#bs-' + k).value.trim();
-  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer'), pts: Math.max(0, parseFloat(g('pts')) || 0) };
+  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer'), pts: Math.max(0, parseFloat(g('pts')) || 0), owner_wa: g('owner_wa') };
   try { await Y.saveBusinessSettings(s); M.log('Changed business settings'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
 };

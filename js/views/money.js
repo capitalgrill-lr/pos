@@ -4,7 +4,7 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
-import { reportPdf } from './dash.js';
+import { sendReport } from './dash.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -115,7 +115,7 @@ acts.dc_close = () => {
     <label class="f">Counted US$<input id="dc-u" type="number" inputmode="decimal" value="${v(c.counted_usd)}" autofocus></label><label class="f">Counted L$<input id="dc-l" type="number" inputmode="decimal" value="${v(c.counted_lrd)}"></label></div>
     <label class="f">Note for the owner (optional)<input id="dc-note" placeholder="Anything she should know about today"></label>
     <button class="btn pri block lg" data-act="dc_go">Close the day and make the report</button>
-    <p class="mut small">After closing, expenses and the cash count for ${esc(day)} are locked. The report PDF opens so you can send it to the owner (WhatsApp, email…). The owner also sees it on her dashboard.</p>`, { wide: true });
+    <p class="mut small">After closing, expenses and the cash count for ${esc(day)} are locked. Then you can send the report to the owner by WhatsApp or save it as PDF. The owner also sees it on her dashboard.</p>`, { wide: true });
 };
 acts.dc_go = async () => {
   const n = id => { const x = $(id).value; return x === '' ? null : Number(x); };
@@ -126,9 +126,9 @@ acts.dc_go = async () => {
   const m = dayMoney(day), dU = c.counted_usd - m.expectU, dL = c.counted_lrd - m.expectL;
   M.log('Closed the day', `${day} · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd)} · ${Math.abs(dU) < 0.01 && Math.abs(dL) < 1 ? 'drawer correct' : 'difference ' + usd(dU) + ' / ' + lrd(dL)}`);
   closeModal(); render(); toast('Day closed');
-  try { await reportPdf([day]); } catch (e) { toast(e.message); }
+  sendReport([day]);
 };
-acts.dc_rep = () => reportPdf([day]).catch(e => toast(e.message));
+acts.dc_rep = () => sendReport([day]);
 acts.dc_reopen = async () => {
   const ok = await approve('Reopen ' + day + ' so expenses and the cash count can be changed', true); if (!ok) return;
   const c = countRow(day); c.closed_at = null; c.closed_by = null; S.save('cash_counts', c);

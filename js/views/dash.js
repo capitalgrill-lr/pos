@@ -7,6 +7,7 @@ import { A, acts, inputs, render } from '../ui.js';
 import { dayMoney } from './money.js';
 import { docTotals } from './docs.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
+import { sendMenu } from '../send.js';
 
 let period = 'today', tab = 'overview', who = '';
 const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month']];
@@ -104,13 +105,24 @@ function activityTab(s) {
     <p class="mut small">Everything staff do is recorded here and cannot be changed or deleted.</p>`;
 }
 
-acts.db_dayrep = el => reportPdf([el.dataset.v]).catch(e => toast(e.message));
+acts.db_dayrep = el => sendReport([el.dataset.v]);
 acts.db_p = el => { period = el.dataset.v; render(); };
 acts.db_t = el => { tab = el.dataset.v; render(); };
 inputs.db_who = el => { who = el.value; render(); };
 
 // ---------- end-of-day / period report as PDF ----------
-acts.db_pdf = () => reportPdf(days()).catch(e => toast(e.message));
+acts.db_pdf = () => sendReport(days());
+// Send the report: WhatsApp summary to the owner, or the full PDF.
+export function sendReport(D) {
+  const s = summary(D), r = M.rate(), c = D.length === 1 && S.all('cash_counts', x => x.day === D[0])[0];
+  const msg = [`*${M.bizName()} report* ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}`, '',
+    `Sales: *${usd(s.sales)}* (${s.paid.length} bills)`, `Received: ${usd(s.inU)} + ${lrd(s.inL)}`, `Expenses: ${usd(s.expU)} + ${lrd(s.expL)}`,
+    ...Object.entries(s.methods).map(([k, v]) => `  ${k}: ${[v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : ''].filter(Boolean).join(' + ')}`),
+    c && c.counted_usd != null ? `Cash counted: ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)} by ${c.counted_by || ''}` : '',
+    c && c.closed_at ? `Day closed by ${c.closed_by} at ${tm(c.closed_at)}${c.note ? ' — ' + c.note : ''}` : '',
+    s.voided.length ? `Voided sales: ${s.voided.length}` : ''].filter(Boolean).join('\n');
+  sendMenu({ title: 'Report ' + D[0] + (D.length > 1 ? ' to ' + D[D.length - 1] : ''), phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp number", message: msg, makePdf: () => reportPdf(D) });
+}
 export async function reportPdf(D) {
   {
     await loadPdf();
