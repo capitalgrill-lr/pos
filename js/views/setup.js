@@ -87,7 +87,7 @@ acts.su_owner = async () => {
   if (!n) { err = 'Enter the owner name.'; return render(); }
   if (!/^\d{4,6}$/.test(p)) { err = 'The PIN must be 4 to 6 numbers.'; return render(); }
   if (p !== p2) { err = 'The two PINs are not the same.'; return render(); }
-  const st = S.save('staff', { name: n, role: 'owner', active: true, ...(await M.makePin(p)) });
+  const st = S.save('staff', { name: n, role: 'owner', active: true, staff_no: 'CG-0001', ...(await M.makePin(p)) });
   err = ''; step = 'done'; A.user = st; S.ctx.actor = st.name; M.clockIn(st); M.log('Logged in');
   toast('Welcome, ' + n); render();
 };

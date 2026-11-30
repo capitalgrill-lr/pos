@@ -243,3 +243,9 @@ begin
 end $$;
 
 drop function if exists make_table(text, text);
+
+-- Added 30 Nov 2026: staff ID numbers and photos for ID cards; automatic ids for rows added by SQL.
+alter table staff add column if not exists staff_no text, add column if not exists photo text;
+alter table categories alter column id set default gen_random_uuid();
+alter table menu_items alter column id set default gen_random_uuid();
+alter table floor_tables alter column id set default gen_random_uuid();

@@ -6,6 +6,7 @@ import { $, esc, usd, lrd, toast, stableId, dayKey } from '../util.js';
 import { A, acts, inputs, render } from '../ui.js';
 import { findOrCreate } from './customers.js';
 import { ROOM_TYPES } from './rooms.js';
+import { ensureStaffNo } from './idcard.js';
 
 let data = null, result = '';
 const iso = t => new Date(typeof t === 'number' ? t : t || Date.now()).toISOString();
@@ -51,6 +52,7 @@ acts.im_go = async () => {
     if (ex) { staffId[s.id] = ex.id; continue; }
     const row = { id: sid('staff', s.id), name: s.name, role: s.role === 'admin' ? 'manager' : (M.ROLES[s.role] ? s.role : 'server'), active: true, shift_start: s.shift || null };
     if (/^\d{4,6}$/.test(String(s.pin || ''))) Object.assign(row, await M.makePin(String(s.pin)));
+    ensureStaffNo(row);
     if (put('staff', row)) staffId[s.id] = row.id;
   }
   // ----- sales (paid and voided) -----

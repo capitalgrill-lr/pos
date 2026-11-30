@@ -5,6 +5,7 @@ import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { importPanel } from './importer.js';
+import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 
 let tab = 'business';
 const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['device', 'Device & sync'], ['import', 'Old data']];
@@ -38,22 +39,33 @@ acts.st_biz = async () => {
 // ---------- staff ----------
 function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
-  return `<div class="page-h"><h2>Staff</h2><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div>
-    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}"><div class="grow"><b>${esc(s.name)}</b> <span class="tag">${M.ROLES[s.role]}</span>${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
+  return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
+    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
     <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
 }
+let newPhoto;
 acts.sf_edit = el => {
   const s = el.dataset.id ? S.get('staff', el.dataset.id) : null, meOwner = A.user.role === 'owner';
+  newPhoto = undefined;
   const roles = Object.entries(M.ROLES).filter(([k]) => k !== 'owner' || meOwner || (s && s.role === 'owner'));
-  openModal(`${mhead(s ? 'Edit ' + esc(s.name) : 'Add staff')}
-    <div class="grid2"><label class="f">Name<input id="sf-name" value="${esc(s ? s.name : '')}" autofocus></label>
+  openModal(`${mhead(s ? 'Edit ' + esc(s.name) + (s.staff_no ? ' · ' + esc(s.staff_no) : '') : 'Add staff')}
+    <div class="row" style="align-items:center;margin-bottom:12px"><div id="sf-ph" style="flex:none;width:72px;height:90px;border-radius:10px;background:var(--line) center/cover;${s && s.photo ? `background-image:url(${s.photo})` : ''}"></div>
+      <div><label class="btn sm" style="display:inline-flex">${s && s.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" capture="user" data-in="sf_photo" style="display:none"></label>
+      <p class="mut small" style="margin:6px 0 0">${s && s.staff_no ? 'ID number ' + esc(s.staff_no) : 'An ID number is given when you save.'}</p></div></div>
+    <div class="grid2"><label class="f">Full name (as on the ID card)<input id="sf-name" value="${esc(s ? s.name : '')}" autofocus></label>
     <label class="f">Role<select id="sf-role">${roles.map(([k, l]) => `<option value="${k}" ${(s ? s.role : 'server') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="f">${s ? 'New PIN (leave empty to keep)' : 'PIN (4 to 6 numbers)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
     <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
     <label class="f">Phone<input id="sf-phone" type="tel" value="${esc(s ? s.phone || '' : '')}"></label>
     <label class="f">Status<select id="sf-active"><option value="1">Working here</option><option value="0" ${s && s.active === false ? 'selected' : ''}>Left / switched off</option></select></label></div>
-    <button class="btn pri block" data-act="sf_save" data-id="${s ? s.id : ''}">Save</button>`);
+    <div class="row"><button class="btn pri" data-act="sf_save" data-id="${s ? s.id : ''}">Save</button>${s ? `<button class="btn" data-act="sf_card" data-id="${s.id}">ID card</button>` : ''}</div>`);
 };
+inputs.sf_photo = async el => {
+  const f = el.files && el.files[0]; if (!f) return;
+  try { newPhoto = await readPhoto(f); const b = $('#sf-ph'); if (b) b.style.backgroundImage = `url(${newPhoto})`; } catch (e) { toast(e.message); }
+};
+acts.sf_card = el => showCard(el.dataset.id);
+acts.sf_cards = () => { const L = S.all('staff', x => x.active !== false).sort((a, b) => (a.staff_no || '').localeCompare(b.staff_no || '')); if (!L.length) return toast('No staff yet'); cardPdf(L, 'a4').catch(e => toast(e.message)); };
 acts.sf_save = async el => {
   const s = el.dataset.id ? S.get('staff', el.dataset.id) : null;
   const name = $('#sf-name').value.trim(), role = $('#sf-role').value, pin = $('#sf-pin').value.trim(), active = $('#sf-active').value === '1';
@@ -63,9 +75,11 @@ acts.sf_save = async el => {
   const mgrs = S.all('staff', x => M.isMgr(x) && x.active !== false && (!s || x.id !== s.id));
   if (s && M.isMgr(s) && (!['owner', 'manager'].includes(role) || !active) && !mgrs.length) return toast('Keep at least one owner or manager');
   if (pin) for (const x of S.all('staff')) if ((!s || x.id !== s.id) && await M.checkPin(x, pin)) return toast('Choose a different PIN');
-  const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null }, pin ? await M.makePin(pin) : {});
-  S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ')');
-  closeModal(); toast('Saved ' + name); render();
+  const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null }, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
+  ensureStaffNo(row);
+  S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ') · ' + row.staff_no);
+  render();
+  if (s) { closeModal(); toast('Saved ' + name); } else { toast(name + ' added · ID ' + row.staff_no); showCard(row.id); }
 };
 
 // ---------- tables ----------

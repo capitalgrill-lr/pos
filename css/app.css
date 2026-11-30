@@ -175,6 +175,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .bt{height:12px;background:var(--line);border-radius:99px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--flame);border-radius:99px}
 .nav{overflow-y:auto}
+/* ---------- staff ID card preview ---------- */
+.idc-wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.idc{width:342px;height:216px;border-radius:12px;border:1px solid #ddd;background:#fff;box-shadow:var(--sh);overflow:hidden;position:relative;color:#141010;font-size:11px}
+.idc-top{height:52px;background:var(--brand);border-bottom:4px solid var(--flame);display:flex;align-items:center;gap:10px;padding:0 12px;color:#fff}
+.idc-top img{height:37px;border-radius:4px}.idc-top b{display:block;font-size:15px;letter-spacing:.02em}.idc-top small{font-size:9px;opacity:.85}.idc-top span{margin-left:auto;font-size:9px;font-weight:800;color:#e8b450;align-self:flex-start;margin-top:12px}
+.idc-body{display:flex;gap:14px;padding:12px 14px 0}
+.idc-photo{width:84px;height:105px;border:1.5px solid var(--flame);background:#f0eae7;display:grid;place-items:center;flex:none;overflow:hidden}.idc-photo img{width:100%;height:100%;object-fit:cover}.idc-photo i{font-style:normal;font-size:30px;font-weight:800;color:#999}
+.idc-info{display:flex;flex-direction:column;min-width:0}.idc-name{font-size:17px;line-height:1.15}.idc-role{color:var(--flame);font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin:3px 0 6px}.idc-info small{color:#888;font-size:9px}.idc-no{font-size:16px}
+.idc-bar{position:absolute;left:112px;right:14px;bottom:12px;height:30px}
+.idc.back{padding:14px 18px;border-top:8px solid var(--flame);font-size:10.5px;line-height:1.4}.idc.back p{margin:0 0 8px}
+.idc-sign{position:absolute;right:18px;bottom:12px;width:150px;text-align:center;color:#777;font-size:9px}.idc-sign span{display:block;border-top:1px solid #888;margin-bottom:3px}
 /* ---------- phone ---------- */
 @media (max-width:860px){
   .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) calc(64px + env(safe-area-inset-bottom))}
