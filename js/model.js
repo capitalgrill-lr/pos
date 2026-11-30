@@ -7,7 +7,9 @@ export const AREAS = ['Food', 'Drinks', 'Rooms'];
 export const PLACES = ['Restaurant', 'Bar', 'Lounge', 'Guesthouse'];
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 
+export const isMoney = p => p.method !== 'Loyalty points';
 export const DEFAULTS = {
+  pts: 5,
   address: 'RIA Highway, Old Highway Gas Station, Gbengbar Town (Skye Petroleum)',
   phone: '', email: 'info.capitalgrilloffice@gmail.com', tin: '',
   om: '2339446', momo: '0881517889', bank: '',

@@ -249,3 +249,4 @@ alter table staff add column if not exists staff_no text, add column if not exis
 alter table categories alter column id set default gen_random_uuid();
 alter table menu_items alter column id set default gen_random_uuid();
 alter table floor_tables alter column id set default gen_random_uuid();
+alter table cash_counts add column if not exists closed_at timestamptz, add column if not exists closed_by text, add column if not exists note text;

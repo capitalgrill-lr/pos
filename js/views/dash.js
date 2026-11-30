@@ -40,7 +40,7 @@ export function summary(D) {
   const area = {}; for (const l of lines) area[l.area || 'Other'] = (area[l.area || 'Other'] || 0) + usdOf(l);
   const items = {}; for (const l of lines) { const k = l.name; items[k] = items[k] || { qty: 0, usd: 0 }; items[k].qty += Number(l.qty); items[k].usd += usdOf(l); }
   const top = Object.entries(items).sort((a, b) => b[1].usd - a[1].usd).slice(0, 10);
-  const byStaff = {}; for (const p of S.all('payments', p => !p.void && !p.old && inP(p.received_at))) { const k = p.received_by || '—'; byStaff[k] = (byStaff[k] || 0) + M.payUsd(p); }
+  const byStaff = {}; for (const p of S.all('payments', p => !p.void && !p.old && M.isMoney(p) && inP(p.received_at))) { const k = p.received_by || '—'; byStaff[k] = (byStaff[k] || 0) + M.payUsd(p); }
   const bySrv = {}; for (const o of paid) { const k = o.server_name || '—'; bySrv[k] = (bySrv[k] || 0) + Number(o.total_usd || 0); }
   const hours = Array(24).fill(0); for (const o of paid) hours[new Date(o.closed_at).getHours()] += Number(o.total_usd || 0);
   const perDay = D.map(d => [d, paid.filter(o => dayKey(o.closed_at, st.dayEnd) === d).reduce((a, o) => a + Number(o.total_usd || 0), 0)]);
@@ -65,9 +65,11 @@ export function vDash() {
   const head = `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · L$${r} = $1 · updates live</span></div><button class="btn" data-act="db_pdf">Report PDF</button></div>
     <div class="chips" style="margin-bottom:10px">${PERIODS.map(([k, l]) => `<button class="chip${period === k ? ' on' : ''}" data-act="db_p" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['staff', 'Staff & attendance'], ['activity', 'Activity']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="db_t" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (tab === 'staff') return head + staffTab(s, atWork);
-  if (tab === 'activity') return head + activityTab(s);
-  return head + `<div class="cards3">
+  const closed = S.all('cash_counts', c => c.closed_at && D.includes(c.day)).sort((a, b) => b.day.localeCompare(a.day));
+  const head2 = head + closed.map(c => `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>✓ Day <b>${esc(c.day)}</b> closed by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}${c.counted_usd != null ? ` · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)}` : ''}${c.note ? ' · ' + esc(c.note) : ''}</span><button class="btn sm" data-act="db_dayrep" data-v="${c.day}">Report</button></div>`).join('');
+  if (tab === 'staff') return head2 + staffTab(s, atWork);
+  if (tab === 'activity') return head2 + activityTab(s);
+  return head2 + `<div class="cards3">
       <div class="card"><small class="mut">Sales</small><div class="big num">${usd(s.sales)}</div><span class="mut small">${lrd(s.sales * r)} · ${s.paid.length} bills · avg ${usd(s.paid.length ? s.sales / s.paid.length : 0)}</span></div>
       <div class="card"><small class="mut">Money received</small><div class="big num">${usd(s.inU)}</div><span class="mut small">+ ${lrd(s.inL)}</span></div>
       <div class="card"><small class="mut">Expenses</small><div class="big num">${usd(s.expU)}</div><span class="mut small">+ ${lrd(s.expL)}</span></div>
@@ -102,15 +104,17 @@ function activityTab(s) {
     <p class="mut small">Everything staff do is recorded here and cannot be changed or deleted.</p>`;
 }
 
+acts.db_dayrep = el => reportPdf([el.dataset.v]).catch(e => toast(e.message));
 acts.db_p = el => { period = el.dataset.v; render(); };
 acts.db_t = el => { tab = el.dataset.v; render(); };
 inputs.db_who = el => { who = el.value; render(); };
 
 // ---------- end-of-day / period report as PDF ----------
-acts.db_pdf = async () => {
-  try {
+acts.db_pdf = () => reportPdf(days()).catch(e => toast(e.message));
+export async function reportPdf(D) {
+  {
     await loadPdf();
-    const D = days(), s = summary(D), r = M.rate(), P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = 16, R = 194;
+    const s = summary(D), r = M.rate(), P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = 16, R = 194;
     let y = 16;
     const logo = await logoData(); if (logo) try { P.addImage(logo, 'JPEG', L, 10, 28, 20.5); } catch (e) {}
     P.setFont('helvetica', 'bold'); P.setFontSize(16); P.text(M.bizName() + ' — Business report', 50, 18);
@@ -122,10 +126,11 @@ acts.db_pdf = async () => {
     const row = (a, b, c) => { if (y > 282) { P.addPage(); y = 18; } P.text(String(a).slice(0, 70), L + 2, y); if (b != null) P.text(String(b), 150, y, { align: 'right' }); if (c != null) P.text(String(c), R, y, { align: 'right' }); y += 5.2; };
     h('Summary');
     row('Sales (paid bills)', usd(s.sales), lrd(s.sales * r)); row('Number of bills', s.paid.length); row('Money received', usd(s.inU), lrd(s.inL));
+    { const st0 = M.settings(), ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && D.includes(dayKey(p.received_at, st0.dayEnd))).reduce((a, p) => a + Number(p.amount), 0); if (ptsU) row('Paid with loyalty points', usd(ptsU)); }
     row('Expenses', usd(s.expU), lrd(s.expL)); row('Voided sales', s.voided.length, usd(s.voided.reduce((a, o) => a + Number(o.total_usd || 0), 0)));
     y += 3; h('Received by method'); for (const [k, v] of Object.entries(s.methods)) row(k, v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : '');
     y += 3; h('Sales by area'); for (const [k, v] of Object.entries(s.area)) row(k, usd(v));
-    y += 3; h('Cash count'); for (const m of s.money) { const c = m.count; row(m.pays.length || c ? (s.money.length > 1 ? 'Day ' : '') + (s.money.length > 1 ? D[s.money.indexOf(m)] : 'Should be in drawer') : '—', usd(m.expectU), lrd(m.expectL)); if (c && c.counted_usd != null) row('  Counted by ' + (c.counted_by || ''), usd(c.counted_usd), lrd(c.counted_lrd)); }
+    y += 3; h('Cash count'); for (const m of s.money) { const c = m.count; row(m.pays.length || c ? (s.money.length > 1 ? 'Day ' : '') + (s.money.length > 1 ? D[s.money.indexOf(m)] : 'Should be in drawer') : '—', usd(m.expectU), lrd(m.expectL)); if (c && c.counted_usd != null) row('  Counted by ' + (c.counted_by || ''), usd(c.counted_usd), lrd(c.counted_lrd)); if (c && c.closed_at) row('  Day closed by ' + (c.closed_by || '') + ' at ' + tm(c.closed_at) + (c.note ? ' - ' + c.note : '')); }
     y += 3; h('Expenses'); for (const m of s.money) for (const e of m.exp) row(`${e.day} ${e.description} (taken by ${e.taken_by || '-'})`, '', money(e.amount, e.currency));
     y += 3; h('Best sellers'); for (const [k, v] of s.top) row(k, v.qty + 'x', usd(v.usd));
     y += 3; h('Money taken by'); for (const [k, v] of Object.entries(s.byStaff)) row(k, usd(v));
@@ -133,5 +138,5 @@ acts.db_pdf = async () => {
     const flagged = s.log.filter(l => /Void|Cancel|discount|Removed|Moved a bill/i.test(l.action));
     if (flagged.length) { y += 3; h('Voids, cancellations and discounts'); for (const l of flagged) row(`${tm(l.at)} ${l.staff_name}: ${l.action} ${l.detail || ''}`); }
     await saveBlob(P.output('blob'), `Capital Grill report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
-  } catch (e) { toast(e.message); }
-};
+  }
+}

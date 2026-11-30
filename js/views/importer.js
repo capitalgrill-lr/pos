@@ -17,7 +17,7 @@ export function importPanel() {
   if (A.user.role !== 'owner' && A.user.role !== 'manager') return '<p class="mut">Only the owner or a manager can import.</p>';
   const c = data ? counts(data) : null;
   return `<div class="card" style="max-width:760px"><h2>Bring over the old data</h2>
-    <p class="mut small">In the old app: Settings → Backup → <b>Download backup</b>. Then choose that file here. You can import the backup from the old till and from the old phone app; nothing is counted twice.</p>
+    <p class="mut small">In the old app: Settings → Backup → <b>Download backup</b>. Then choose that file here. A backup from this new app (Settings → Business → Download backup) can also be restored here. You can import the backup from the old till and from the old phone app; nothing is counted twice.</p>
     <label class="btn" style="display:inline-flex;margin:6px 0 12px">Choose backup file<input type="file" accept=".json,application/json" data-in="im_file" style="display:none"></label>
     ${c ? `<div class="info"><b>Found in this file:</b><br>${c.map(([k, n]) => `${n} ${k}`).join(' · ')}</div>
       <button class="btn go block lg" data-act="im_go">Import now</button>` : ''}
@@ -25,6 +25,7 @@ export function importPanel() {
     <p class="mut small" style="margin-top:12px">Imported sales show in the dashboard and reports on their real dates. Old unpaid bills appear in Bills. Old staff get their old PIN.</p></div>`;
 }
 function counts(d) {
+  if (d.app === 'cgpos2') return Object.entries(d.tables).map(([t, L]) => [t.replace('_', ' '), L.length]).filter(x => x[1]);
   return [['sales', (d.sales || []).filter(s => !s.doc).length], ['unpaid bills', (d.tabs || []).length], ['quotations & invoices', (d.docs || []).length], ['expenses', (d.exp || []).length],
     ['cash counts', Object.keys(d.cash || {}).length], ['rooms', (d.rooms || []).length], ['room stays', (d.stays || []).length], ['staff', (d.staff || []).length],
     ['clock-ins', (d.att || []).length], ['activity records', (d.log || []).length]].filter(x => x[1]);
@@ -33,7 +34,7 @@ inputs.im_file = el => {
   const f = el.files && el.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    try { const d = JSON.parse(r.result); if (!d || !Array.isArray(d.sales)) throw new Error(); data = d; result = ''; render(); }
+    try { const d = JSON.parse(r.result); if (!d || !(Array.isArray(d.sales) || (d.app === 'cgpos2' && d.tables))) throw new Error(); data = d; result = ''; render(); }
     catch (e) { toast('That is not a backup file from the old app'); }
   };
   r.readAsText(f);
@@ -41,6 +42,21 @@ inputs.im_file = el => {
 
 acts.im_go = async () => {
   const d = data; if (!d) return;
+  if (d.app === 'cgpos2') {   // a backup from this app: put back anything that is missing
+    let added = 0, had = 0;
+    const byName = ['staff', 'devices', 'categories', 'menu_items', 'floor_tables', 'rooms', 'stock_items'];   // don't double these if they were set up again
+    const map = {};   // old id -> id already here (same name), so links still work
+    for (const [t, rows] of Object.entries(d.tables)) for (const r of rows) {
+      if (S.raw(t, r.id)) { had++; continue; }
+      const same = byName.includes(t) && !r.deleted && S.all(t, x => String(x.name).toLowerCase() === String(r.name).toLowerCase() && (t !== 'menu_items' || x.area === r.area))[0];
+      if (same) { map[r.id] = same.id; had++; continue; }
+      for (const k of ['category_id', 'stock_item_id', 'table_id', 'room_id', 'staff_id', 'item_id']) if (r[k] && map[r[k]]) r[k] = map[r[k]];
+      delete r.business_id; S.save(t, r); added++;
+    }
+    M.log('Restored from a backup', added + ' records from ' + (d.exported_at || '').slice(0, 10));
+    result = `Restored <b>${added}</b> records from the backup of ${esc((d.exported_at || '').slice(0, 10))}${had ? ` (${had} were already here)` : ''}.`;
+    data = null; render(); return;
+  }
   const n = { sales: 0, bills: 0, docs: 0, exp: 0, skip: 0 };
   const put = (t, row) => { if (S.raw(t, row.id)) { n.skip++; return false; } S.save(t, row); return true; };
   const rate = Number((d.settings || {}).rate) || M.rate();

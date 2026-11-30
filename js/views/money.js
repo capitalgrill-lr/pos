@@ -3,14 +3,15 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '../util.js';
-import { A, acts, render, openModal, closeModal, mhead, approve } from '../ui.js';
+import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
+import { reportPdf } from './dash.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 
 export function dayMoney(d) {
   const st = M.settings();
-  const pays = S.all('payments', p => !p.void && !p.old && dayKey(p.received_at, st.dayEnd) === d);
+  const pays = S.all('payments', p => !p.void && !p.old && M.isMoney(p) && dayKey(p.received_at, st.dayEnd) === d);
   const exp = S.all('expenses', e => e.day === d);
   const by = {};
   for (const p of pays) { const k = p.method; by[k] = by[k] || { USD: 0, LRD: 0, n: 0 }; by[k][p.currency] += Number(p.amount); by[k].n++; }
@@ -25,10 +26,12 @@ export function dayMoney(d) {
 
 export function vMoney() {
   const today = M.today(); day = day || today;
-  const m = dayMoney(day), c = m.count, mgr = M.isMgr(A.user);
+  const m = dayMoney(day), c = m.count, mgr = M.isMgr(A.user), closed = !!(c && c.closed_at), till = ['owner', 'manager', 'cashier'].includes(A.user.role);
+  const edit = !closed && A.user.role !== 'server';
   const diff = (got, want, cur) => { const d = Number(got) - want; const t = Math.abs(d) < (cur === 'LRD' ? 1 : 0.01) ? 'Correct' : (d > 0 ? 'Over by ' : 'Short by ') + money(Math.abs(d), cur); return `<span class="tag ${t === 'Correct' ? 'green' : d > 0 ? 'gold' : 'red'}">${t}</span>`; };
   return `<div class="page-h"><div><h1>Money</h1><span class="mut small">Business day ${esc(day)}${day === today ? ' (today)' : ''} · ends ${M.settings().dayEnd}:00 next morning</span></div>
-    <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}</div></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}${till && !closed ? '<button class="btn pri" data-act="dc_close">Close the day</button>' : ''}</div></div>
+    ${closed ? `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>🔒 This day was <b>closed</b> by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}. Expenses and the cash count are locked.${c.note ? '<br>Note: ' + esc(c.note) : ''}</span><span class="row" style="flex:none"><button class="btn sm" data-act="dc_rep">Report PDF</button>${mgr ? '<button class="btn sm ghost" data-act="dc_reopen">Reopen</button>' : ''}</span></div>` : ''}
     <div class="cards3">
       <div class="card"><small class="mut">Received US$</small><div class="big num">${usd(m.inU)}</div></div>
       <div class="card"><small class="mut">Received L$</small><div class="big num">${lrd(m.inL)}</div></div>
@@ -36,8 +39,8 @@ export function vMoney() {
     <div class="card" style="margin:14px 0"><h2>How it was paid</h2><table><thead><tr><th>Method</th><th class="n">US$</th><th class="n">L$</th><th class="n">Payments</th></tr></thead><tbody>
       ${Object.entries(m.by).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : '—'}</td><td class="n">${v.LRD ? lrd(v.LRD) : '—'}</td><td class="n">${v.n}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing received yet.</td></tr>'}
       <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.length}</td></tr></tbody></table></div>
-    <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${A.user.role !== 'server' ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
-      <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
+    <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${edit ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
+      <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr && !closed ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
     <div class="card"><h2>Cash count</h2><p class="mut small">Count the cash in the drawer at closing. “Float” is the change money that was in the drawer at the start.</p>
       <table><tbody>
       <tr><td>Float at start</td><td class="n">${usd(c ? c.float_usd || 0 : 0)}</td><td class="n">${lrd(c ? c.float_lrd || 0 : 0)}</td></tr>
@@ -46,7 +49,7 @@ export function vMoney() {
       <tr><td><b>Should be in the drawer</b></td><td class="n"><b>${usd(m.expectU)}</b></td><td class="n"><b>${lrd(m.expectL)}</b></td></tr>
       ${c && c.counted_usd != null ? `<tr><td><b>Counted</b> by ${esc(c.counted_by || '')}</td><td class="n"><b>${usd(c.counted_usd)}</b><br>${diff(c.counted_usd, m.expectU, 'USD')}</td><td class="n"><b>${lrd(c.counted_lrd)}</b><br>${diff(c.counted_lrd, m.expectL, 'LRD')}</td></tr>` : ''}
       </tbody></table>
-      ${A.user.role !== 'server' ? `<div class="grid2" style="margin-top:12px">
+      ${edit ? `<div class="grid2" style="margin-top:12px">
         <label class="f">Float US$<input id="cc-fu" type="number" inputmode="decimal" value="${c ? c.float_usd ?? '' : ''}"></label><label class="f">Float L$<input id="cc-fl" type="number" inputmode="decimal" value="${c ? c.float_lrd ?? '' : ''}"></label>
         <label class="f">Counted US$<input id="cc-u" type="number" inputmode="decimal" value="${c ? c.counted_usd ?? '' : ''}"></label><label class="f">Counted L$<input id="cc-l" type="number" inputmode="decimal" value="${c ? c.counted_lrd ?? '' : ''}"></label></div>
         <button class="btn go block" data-act="cc_save">Save cash count</button>` : ''}</div>`;
@@ -63,6 +66,7 @@ acts.ex_new = () => {
     <button class="btn pri block lg" data-act="ex_save">Save expense</button>`);
 };
 acts.ex_save = () => {
+  if (isClosed(day || M.today())) return toast('This day is closed. Ask a manager to reopen it.');
   const d = $('#ex-d').value.trim(), a = parseFloat($('#ex-a').value), c = $('#ex-c').value, t = $('#ex-t').value.trim();
   if (!d) return toast('Write what the money was for');
   if (!(a > 0)) return toast('Enter the amount');
@@ -76,12 +80,57 @@ acts.ex_del = async el => {
   const ok = await approve(`Remove expense “${e.description}” (${money(e.amount, e.currency)})`, true); if (!ok) return;
   S.remove('expenses', e); M.log('Removed an expense', `${e.description} · ${money(e.amount, e.currency)} · ${ok.reason}`); render();
 };
+const isClosed = d => !!(S.all('cash_counts', x => x.day === d && x.closed_at)[0]);
 acts.cc_save = () => {
+  if (isClosed(day)) return toast('This day is closed');
   const n = id => { const v = $(id).value; return v === '' ? null : Number(v); };
-  const c = S.all('cash_counts', x => x.day === day)[0] || S.raw('cash_counts', stableId(((S.meta.business || {}).id || '') + ':cash:' + day)) || { id: stableId(((S.meta.business || {}).id || '') + ':cash:' + day), day };
-  c.deleted = false;
+  const c = countRow(day);
+
   Object.assign(c, { float_usd: n('#cc-fu'), float_lrd: n('#cc-fl'), counted_usd: n('#cc-u'), counted_lrd: n('#cc-l'), counted_by: A.user.name });
   S.save('cash_counts', c);
   M.log('Saved the cash count', `${day} · counted ${usd(c.counted_usd || 0)} + ${lrd(c.counted_lrd || 0)}`);
   toast('Cash count saved'); render();
+};
+
+function countRow(d) {
+  const id = stableId(((S.meta.business || {}).id || '') + ':cash:' + d);
+  const c = S.all('cash_counts', x => x.day === d)[0] || S.raw('cash_counts', id) || { id, day: d };
+  c.deleted = false; return c;
+}
+
+// ---------- end of day ----------
+acts.dc_close = () => {
+  const m = dayMoney(day), c = m.count || {}, open = S.all('orders', o => o.status === 'open');
+  const openU = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
+  const kOpen = S.all('kitchen_tickets', k => k.status !== 'served').length, atWork = S.all('attendance', a => !a.clock_out);
+  const v = x => x == null ? '' : x;
+  openModal(`${mhead('Close the day · ' + esc(day))}
+    ${open.length ? `<div class="warnbox">${open.length} bill(s) still open (${usd(openU)}). They stay open and move to tomorrow. Take payment first if the customers are leaving.</div>` : '<div class="info">All bills are paid. ✓</div>'}
+    ${kOpen ? `<div class="warnbox">${kOpen} kitchen/bar order(s) not marked served.</div>` : ''}
+    ${atWork.length ? `<div class="info">Still clocked in: ${atWork.map(a => esc(a.staff_name)).join(', ')}. They can clock out from the login screen.</div>` : ''}
+    <table style="margin-bottom:12px"><tbody><tr><td>Received today</td><td class="n">${usd(m.inU)}</td><td class="n">${lrd(m.inL)}</td></tr>
+    <tr><td>Cash that should be in the drawer</td><td class="n"><b>${usd(m.expectU)}</b></td><td class="n"><b>${lrd(m.expectL)}</b></td></tr></tbody></table>
+    <h3>Count the cash</h3><div class="grid2">
+    <label class="f">Float at start US$<input id="dc-fu" type="number" inputmode="decimal" value="${v(c.float_usd)}"></label><label class="f">Float at start L$<input id="dc-fl" type="number" inputmode="decimal" value="${v(c.float_lrd)}"></label>
+    <label class="f">Counted US$<input id="dc-u" type="number" inputmode="decimal" value="${v(c.counted_usd)}" autofocus></label><label class="f">Counted L$<input id="dc-l" type="number" inputmode="decimal" value="${v(c.counted_lrd)}"></label></div>
+    <label class="f">Note for the owner (optional)<input id="dc-note" placeholder="Anything she should know about today"></label>
+    <button class="btn pri block lg" data-act="dc_go">Close the day and make the report</button>
+    <p class="mut small">After closing, expenses and the cash count for ${esc(day)} are locked. The report PDF opens so you can send it to the owner (WhatsApp, email…). The owner also sees it on her dashboard.</p>`, { wide: true });
+};
+acts.dc_go = async () => {
+  const n = id => { const x = $(id).value; return x === '' ? null : Number(x); };
+  if (n('#dc-u') == null || n('#dc-l') == null) return toast('Count the cash first (enter 0 if none)');
+  const m0 = dayMoney(day), c = countRow(day);
+  Object.assign(c, { float_usd: n('#dc-fu'), float_lrd: n('#dc-fl'), counted_usd: n('#dc-u'), counted_lrd: n('#dc-l'), counted_by: A.user.name, closed_at: nowIso(), closed_by: A.user.name, note: $('#dc-note').value.trim() || null });
+  S.save('cash_counts', c);
+  const m = dayMoney(day), dU = c.counted_usd - m.expectU, dL = c.counted_lrd - m.expectL;
+  M.log('Closed the day', `${day} · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd)} · ${Math.abs(dU) < 0.01 && Math.abs(dL) < 1 ? 'drawer correct' : 'difference ' + usd(dU) + ' / ' + lrd(dL)}`);
+  closeModal(); render(); toast('Day closed');
+  try { await reportPdf([day]); } catch (e) { toast(e.message); }
+};
+acts.dc_rep = () => reportPdf([day]).catch(e => toast(e.message));
+acts.dc_reopen = async () => {
+  const ok = await approve('Reopen ' + day + ' so expenses and the cash count can be changed', true); if (!ok) return;
+  const c = countRow(day); c.closed_at = null; c.closed_by = null; S.save('cash_counts', c);
+  M.log('Reopened a closed day', day + ' · ' + ok.reason + ' · by ' + ok.by); render();
 };

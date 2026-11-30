@@ -175,6 +175,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .bt{height:12px;background:var(--line);border-radius:99px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--flame);border-radius:99px}
 .nav{overflow-y:auto}
+.scanbar{display:flex;gap:8px;width:100%;max-width:640px;margin:0 auto 14px}.scanbar input{flex:1;min-width:0}.scanbar .btn{flex:none}
 /* ---------- staff ID card preview ---------- */
 .idc-wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
 .idc{width:342px;height:216px;border-radius:12px;border:1px solid #ddd;background:#fff;box-shadow:var(--sh);overflow:hidden;position:relative;color:#141010;font-size:11px}

@@ -20,6 +20,7 @@ export async function load() {
 export const all = (t, f) => { const a = []; for (const r of tab(t).values()) if (!r.deleted && (!f || f(r))) a.push(r); return a; };
 export const get = (t, id) => { const r = id && tab(t).get(id); return r && !r.deleted ? r : null; };
 export const raw = (t, id) => tab(t).get(id) || null;
+export const rawAll = t => [...tab(t).values()];
 
 // Save (create or change) a record locally and queue it for upload.
 export function save(t, row) {

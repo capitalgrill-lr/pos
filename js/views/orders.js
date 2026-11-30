@@ -13,7 +13,7 @@ export function vOrders() {
   const open = S.all('orders', o => o.status === 'open').sort((a, b) => a.opened_at.localeCompare(b.opened_at));
   const day = S.all('orders', o => o.status !== 'open' && o.closed_at && dayKey(o.closed_at, st.dayEnd) === today).sort((a, b) => b.closed_at.localeCompare(a.closed_at));
   const paid = day.filter(o => o.status === 'paid'), voided = day.filter(o => o.status === 'void');
-  const pays = S.all('payments', p => !p.void && !p.old && dayKey(p.received_at, st.dayEnd) === today);
+  const pays = S.all('payments', p => !p.void && !p.old && M.isMoney(p) && dayKey(p.received_at, st.dayEnd) === today);
   const inU = pays.filter(p => p.currency === 'USD').reduce((a, p) => a + Number(p.amount), 0);
   const inL = pays.filter(p => p.currency === 'LRD').reduce((a, p) => a + Number(p.amount), 0);
   const methods = o => [...new Set(S.all('payments', p => p.order_id === o.id && !p.void).map(p => p.method))].join(' + ');

@@ -5,7 +5,7 @@ import { $, esc, usd, lrd, money, nowIso, toast } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
 import { printText, receiptPdf, shareText } from '../print.js';
 import { stockForOrder } from './stock.js';
-import { addPoints } from './customers.js';
+import { addPoints, custDatalist, fromLabel } from './customers.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -40,6 +40,7 @@ function draw() {
   openModal(`${mhead('Payment · ' + esc(s.o.table_label || s.o.number))}
     <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong></div>
       <div style="text-align:right"><small>Bill total</small><b class="num">${usd(s.t.usd)}</b><br><span class="num small" style="opacity:.8">${lrd(s.t.lrd)} · L$${s.t.rate}/$1</span></div></div>
+    ${custBox(s)}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${esc(p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}${p.change ? `<br><span class="small mut">given ${money(p.tendered, p.currency)} · change ${money(p.change, p.currency)}</span>` : ''}</td><td class="n">${money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
     <div class="methods">${METHODS.map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
@@ -71,6 +72,27 @@ acts.py_add = () => {
   if (state().done) finish(); else draw();
 };
 acts.py_finish = () => finish();
+
+// ---------- loyalty points ----------
+function custBox(s) {
+  const val = Number(M.settings().pts) || 0, c = s.o.customer_id && S.get('customers', s.o.customer_id);
+  if (!val) return '';
+  if (!c) return s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-cust" list="py-custs" placeholder="Customer name or phone (earns points)">${custDatalist('py-custs')}<button class="btn sm" style="flex:none" data-act="py_link">Link</button></div>`;
+  const used = P.list.some(p => p.method === 'Loyalty points'), pts = Number(c.points) || 0;
+  return `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>⭐ <b>${esc(c.name)}</b> has <b>${pts}</b> points${pts >= 100 ? ` (worth ${usd(Math.floor(pts / 100) * val)})` : ''}</span>
+    ${!used && !s.done && pts >= 100 ? '<button class="btn sm go" data-act="py_pts">Use points</button>' : ''}</div>`;
+}
+acts.py_link = () => {
+  const c = fromLabel(($('#py-cust') || {}).value); if (!c) return toast('Type the customer name or phone');
+  const o = S.get('orders', P.orderId); o.customer_id = c.id; S.save('orders', o); draw();
+};
+acts.py_pts = () => {
+  const s = state(), c = S.get('customers', s.o.customer_id), val = Number(M.settings().pts) || 0;
+  const blocks = Math.min(Math.floor((Number(c.points) || 0) / 100), Math.ceil(s.rem / val - 1e-9));
+  if (blocks < 1) return;
+  const amount = Math.round(Math.min(blocks * val, s.rem) * 100) / 100;
+  P.list.push({ method: 'Loyalty points', currency: 'USD', amount, ref: blocks * 100 + ' points' }); draw();
+};
 
 function finish() {
   const s = state(), o = s.o, now = nowIso();

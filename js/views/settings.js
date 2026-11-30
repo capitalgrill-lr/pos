@@ -24,14 +24,17 @@ function business() {
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
     <div class="card" style="max-width:720px"><h2>Business details</h2>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="grid2" style="margin-top:12px">
-    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer]]
+    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts]]
       .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
-    ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>`;
+    ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
+    ${M.isMgr(A.user) ? `<div class="card" style="max-width:720px;margin-top:16px"><h2>Backup</h2>
+      <p class="mut small">Downloads a copy of everything — sales, bills, invoices, customers, stock, staff, attendance and settings — as one file. Keep it on a phone, a flash drive or in email. Do this every week.${S.meta.lastBackup ? '<br>Last backup from this device: <b>' + dtm(S.meta.lastBackup) + '</b>' : ''}</p>
+      <button class="btn go" data-act="st_backup">Download backup</button></div>` : ''}`;
 }
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
 acts.st_biz = async () => {
   const g = k => $('#bs-' + k).value.trim();
-  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer') };
+  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer'), pts: Math.max(0, parseFloat(g('pts')) || 0) };
   try { await Y.saveBusinessSettings(s); M.log('Changed business settings'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
 };
@@ -176,4 +179,18 @@ acts.dv_signout = async () => {
   if (!(await ask('Sign this device out?', 'The data is removed from this device (it stays safe online). You will need the login email and password to use it again.', 'Sign out', true))) return;
   await Y.signOut(); await S.wipe(); try { localStorage.removeItem('cgpos-user'); } catch (e) {}
   location.reload();
+};
+
+// ---------- backup ----------
+acts.st_backup = async () => {
+  const { TABLES } = await import('../sync.js');
+  const { saveBlob } = await import('../print.js');
+  const out = { app: 'cgpos2', version: 1, exported_at: new Date().toISOString(), exported_by: A.user.name, device: (S.meta.device || {}).name, business: S.meta.business || null, tables: {} };
+  let n = 0;
+  for (const t of TABLES) { out.tables[t] = S.rawAll(t); n += out.tables[t].length; }
+  const day = new Date().toISOString().slice(0, 10);
+  await saveBlob(new Blob([JSON.stringify(out)], { type: 'application/json' }), `Capital Grill backup ${day}.json`, 'application/json');
+  await S.setMeta('lastBackup', Date.now()); M.log('Downloaded a backup', n + ' records');
+  if (S.pendingCount()) toast('Backup saved. Note: ' + S.pendingCount() + ' change(s) on this device are not uploaded yet (they are in the backup).');
+  render();
 };

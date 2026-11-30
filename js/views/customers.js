@@ -29,10 +29,14 @@ export function fromLabel(text) {
 export const custDatalist = id => `<datalist id="${id}">${S.all('customers').sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${esc(custLabel(c))}">`).join('')}</datalist>`;
 
 // 1 point for every US$1 spent on a paid bill linked to a customer.
+// Points paid with are not earned on, and are given back if the sale is voided.
 export function addPoints(order, sign) {
   if (!order.customer_id) return;
   const c = S.get('customers', order.customer_id); if (!c) return;
-  c.points = Math.max(0, (Number(c.points) || 0) + sign * Math.floor(Number(order.total_usd) || 0)); S.save('customers', c);
+  const pp = S.all('payments', p => p.order_id === order.id && p.method === 'Loyalty points');
+  const used = pp.reduce((a, p) => a + (parseInt(p.ref) || 0), 0), usedUsd = pp.reduce((a, p) => a + Number(p.amount), 0);
+  const earn = Math.floor(Math.max(0, (Number(order.total_usd) || 0) - usedUsd));
+  c.points = Math.max(0, (Number(c.points) || 0) + sign * (earn - used)); S.save('customers', c);
 }
 
 function stats(c) {
