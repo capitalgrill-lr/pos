@@ -1,5 +1,5 @@
 // Keeps the app working without internet. Data goes to Supabase directly (never cached here).
-const VERSION = 'cgpos2-v5';
+const VERSION = 'cgpos2-v6';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.json', 'vendor/supabase.js', 'vendor/jspdf.umd.min.js',
   'img/logo.jpg', 'img/icon-192.png', 'img/icon-512.png',
   'js/app.js', 'js/config.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/sync.js', 'js/model.js', 'js/seed.js', 'js/ui.js', 'js/print.js',

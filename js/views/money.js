@@ -14,7 +14,7 @@ export function dayMoney(d) {
   const pays = S.all('payments', p => !p.void && !p.old && M.isMoney(p) && dayKey(p.received_at, st.dayEnd) === d);
   const exp = S.all('expenses', e => e.day === d);
   const by = {};
-  for (const p of pays) { const k = p.method; by[k] = by[k] || { USD: 0, LRD: 0, n: 0 }; by[k][p.currency] += Number(p.amount); by[k].n++; }
+  for (const p of pays) { const k = p.method; by[k] = by[k] || { USD: 0, LRD: 0, n: 0 }; by[k][p.currency] += Number(p.amount); if (Number(p.amount) > 0) by[k].n++; }
   const sum = (L, cur) => L.filter(x => x.currency === cur).reduce((a, x) => a + Number(x.amount), 0);
   const cash = pays.filter(p => p.method === 'Cash');
   const count = S.all('cash_counts', c => c.day === d)[0] || null;
@@ -38,13 +38,13 @@ export function vMoney() {
       <div class="card"><small class="mut">Expenses</small><div class="big num">${usd(m.expU)}${m.expL ? ' + ' + lrd(m.expL) : ''}</div></div></div>
     <div class="card" style="margin:14px 0"><h2>How it was paid</h2><table><thead><tr><th>Method</th><th class="n">US$</th><th class="n">L$</th><th class="n">Payments</th></tr></thead><tbody>
       ${Object.entries(m.by).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : '—'}</td><td class="n">${v.LRD ? lrd(v.LRD) : '—'}</td><td class="n">${v.n}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing received yet.</td></tr>'}
-      <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.length}</td></tr></tbody></table></div>
+      <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.filter(p => Number(p.amount) > 0).length}</td></tr></tbody></table><p class="mut small" style="margin:8px 0 0">Amounts are after change given back. Example: a customer paid US$20 and got L$1,400 change → +$20.00 and −L$1,400.</p></div>
     <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${edit ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
       <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr && !closed ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
     <div class="card"><h2>Cash count</h2><p class="mut small">Count the cash in the drawer at closing. “Float” is the change money that was in the drawer at the start.</p>
       <table><tbody>
       <tr><td>Float at start</td><td class="n">${usd(c ? c.float_usd || 0 : 0)}</td><td class="n">${lrd(c ? c.float_lrd || 0 : 0)}</td></tr>
-      <tr><td>+ Cash sales</td><td class="n">${usd(m.cashU)}</td><td class="n">${lrd(m.cashL)}</td></tr>
+      <tr><td>+ Cash taken in (after change given)</td><td class="n">${usd(m.cashU)}</td><td class="n">${lrd(m.cashL)}</td></tr>
       <tr><td>− Expenses</td><td class="n">${usd(m.expU)}</td><td class="n">${lrd(m.expL)}</td></tr>
       <tr><td><b>Should be in the drawer</b></td><td class="n"><b>${usd(m.expectU)}</b></td><td class="n"><b>${lrd(m.expectL)}</b></td></tr>
       ${c && c.counted_usd != null ? `<tr><td><b>Counted</b> by ${esc(c.counted_by || '')}</td><td class="n"><b>${usd(c.counted_usd)}</b><br>${diff(c.counted_usd, m.expectU, 'USD')}</td><td class="n"><b>${lrd(c.counted_lrd)}</b><br>${diff(c.counted_lrd, m.expectL, 'LRD')}</td></tr>` : ''}

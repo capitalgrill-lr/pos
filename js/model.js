@@ -116,7 +116,8 @@ export function receiptText(order, lines, pays, opts = {}) {
   if (!opts.bill && pays && pays.length) {
     o.push(line);
     for (const p of pays) {
-      o.push(r(p.method === 'Cash' ? (p.currency === 'LRD' ? 'Cash L$' : 'Cash US$') : p.method, m(p.amount, p.currency)));
+      if (p.amount < 0) { o.push(r('Change given', m(-p.amount, p.currency))); continue; }
+      o.push(r(p.method === 'Cash' ? (p.currency === 'LRD' ? 'Cash L$' : 'Cash US$') + (p.tendered != null ? ' given' : '') : p.method, m(p.amount, p.currency)));
       if (p.ref) o.push(r('  Ref', p.ref));
       if (p.change) o.push(r('  Cash given', m(p.tendered, p.currency)), r('  Change', m(p.change, p.currency)));
     }

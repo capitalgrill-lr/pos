@@ -40,9 +40,9 @@ function draw() {
   openModal(`${mhead('Payment · ' + esc(s.o.table_label || s.o.number))}
     <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong></div>
       <div style="text-align:right"><small>Bill total</small><b class="num">${usd(s.t.usd)}</b><br><span class="num small" style="opacity:.8">${lrd(s.t.lrd)} · L$${s.t.rate}/$1</span></div></div>
-    ${custBox(s)}
-    ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${esc(p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}${p.change ? `<br><span class="small mut">given ${money(p.tendered, p.currency)} · change ${money(p.change, p.currency)}</span>` : ''}</td><td class="n">${money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
-    ${s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
+    ${P.chg ? "" : custBox(s)}
+    ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? 'Change given' : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
+    ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
     <div class="methods">${METHODS.map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
     ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
@@ -56,19 +56,55 @@ function draw() {
 acts.py_m = el => { P.m = el.dataset.v; draw(); };
 acts.py_cur = el => { P.cur = el.dataset.v; draw(); };
 acts.py_q = el => { $('#py-amt').value = el.dataset.v; acts.py_add(); };
-acts.py_rm = el => { P.list.splice(Number(el.dataset.i), 1); draw(); };
+acts.py_rm = el => {
+  const i = Number(el.dataset.i), p = P.list[i];
+  if (p.tendered != null || p.amount < 0) P.list = P.list.filter(x => x.tendered == null && !(x.amount < 0));   // the cash and its change go together
+  else P.list.splice(i, 1);
+  draw();
+};
 acts.py_add = () => {
   const s = state(), m = method(), cur = curOf(), due = dueIn(s, cur);
   const a = parseFloat($('#py-amt').value), ref = ($('#py-ref') || {}).value?.trim() || '';
   const msg = t => { $('#py-msg').textContent = t; };
   if (isNaN(a) || a <= 0) return msg('Enter the amount received');
   if (['Orange Money', 'MTN MoMo', 'Bank transfer'].includes(m.method) && ref.length < 3) return msg('Enter the transaction ID');
-  let amount = a, tendered = null, change = null;
   if (a > due + 1e-9) {
     if (m.method !== 'Cash') return msg('That is more than the bill. Check the amount.');
-    amount = due; tendered = a; change = cur === 'LRD' ? Math.round(a - due) : Math.round((a - due) * 100) / 100;
+    // Cash with change: ask which currency the change is given in.
+    const chgUsd = (cur === 'LRD' ? a / s.t.rate : a) - s.rem;
+    P.chg = { cur, a, chgUsd, mode: cur === 'LRD' ? 'LRD' : 'USD', usdPart: Math.floor(chgUsd) };
+    return draw();
   }
-  P.list.push({ method: m.method, currency: cur, amount, tendered, change, ref });
+  P.list.push({ method: m.method, currency: cur, amount: a, ref });
+  if (state().done) finish(); else draw();
+};
+// ---------- change: in US$, in L$, or some of each ----------
+const r2 = v => Math.round(v * 100) / 100;
+function changeParts() {
+  const c = P.chg, r = state().t.rate;
+  if (c.mode === 'USD') return { u: r2(c.chgUsd), l: 0 };
+  if (c.mode === 'LRD') return { u: 0, l: Math.round(c.chgUsd * r) };
+  const u = Math.min(Math.max(0, r2(Number(c.usdPart) || 0)), r2(c.chgUsd));
+  return { u, l: Math.round((c.chgUsd - u) * r) };
+}
+function changeBox(s) {
+  const c = P.chg, p = changeParts(), r = s.t.rate;
+  return `<div class="info" style="font-size:15px">Customer gave <b>${money(c.a, c.cur)}</b> · still to pay ${c.cur === 'LRD' ? lrd(s.rem * r) : usd(s.rem)}<br>Change: <b>${usd(c.chgUsd)}</b> = <b>${lrd(c.chgUsd * r)}</b></div>
+    <p style="font-weight:800;margin:12px 0 8px">Which money are you giving as change?</p>
+    <div class="methods">${[['USD', 'All in US$'], ['LRD', 'All in L$'], ['BOTH', 'Some of each']].map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-act="py_chm" data-v="${k}">${l}</button>`).join('')}</div>
+    ${c.mode === 'BOTH' ? `<label class="f">US$ part of the change<input id="py-cu" type="number" inputmode="decimal" min="0" step="1" value="${c.usdPart}" data-in="py_cu"></label>` : ''}
+    <div class="due" style="background:var(--pay)"><div><small>Give the customer</small><strong class="num" id="py-give">${[p.u ? usd(p.u) : '', p.l ? lrd(p.l) : ''].filter(Boolean).join(' + ') || '—'}</strong></div></div>
+    <div class="row"><button class="btn" data-act="py_chback">Back</button><button class="btn go lg" data-act="py_chok">Change given ✓</button></div>`;
+}
+acts.py_chm = el => { P.chg.mode = el.dataset.v; draw(); };
+inputs.py_cu = el => { P.chg.usdPart = Number(el.value) || 0; const p = changeParts(), g = $('#py-give'); if (g) g.textContent = [p.u ? usd(p.u) : '', p.l ? lrd(p.l) : ''].filter(Boolean).join(' + ') || '—'; };
+acts.py_chback = () => { P.chg = null; draw(); };
+acts.py_chok = () => {
+  const c = P.chg, p = changeParts();
+  P.list.push({ method: 'Cash', currency: c.cur, amount: c.a, tendered: c.a, ref: '' });
+  if (p.u) P.list.push({ method: 'Cash', currency: 'USD', amount: -p.u, ref: 'Change given', change: p.u });
+  if (p.l) P.list.push({ method: 'Cash', currency: 'LRD', amount: -p.l, ref: 'Change given', change: p.l });
+  P.chg = null;
   if (state().done) finish(); else draw();
 };
 acts.py_finish = () => finish();
@@ -101,7 +137,7 @@ function finish() {
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
   stockForOrder(o, -1); addPoints(o, 1);
-  M.log('Took payment', `${o.number} · ${o.table_label || ''} · ${P.list.map(p => p.method + ' ' + money(p.amount, p.currency)).join(' + ')}`);
+  M.log('Took payment', `${o.number} · ${o.table_label || ''} · ${P.list.map(p => (p.amount < 0 ? 'change ' + money(-p.amount, p.currency) : p.method + ' ' + money(p.amount, p.currency))).join(' + ')}`);
   P = null; A.view = 'tables'; A.orderId = null; render();
   showReceipt(o.id, true);
 }
@@ -111,9 +147,9 @@ export function showReceipt(orderId, fresh = false) {
   const o = S.get('orders', orderId) || S.raw('orders', orderId); if (!o) return;
   const pays = S.all('payments', p => p.order_id === o.id);
   const txt = M.receiptText(o, M.orderLines(o.id), pays.filter(p => !p.void), { cashier: (pays[0] || {}).received_by });
-  const change = pays.filter(p => p.change && !p.void);
+  const change = pays.filter(p => !p.void && (p.amount < 0 || (p.change && p.amount > 0)));
   openModal(`${mhead(fresh ? 'Paid ✓' : 'Receipt ' + esc(o.number))}
-    ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
+    ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
     <pre class="rcpt">${esc(txt)}</pre>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="rc_print">Print</button><button class="btn" data-act="rc_pdf">PDF</button><button class="btn" data-act="rc_share">Share</button></div>
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
