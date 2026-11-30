@@ -158,12 +158,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #printarea{display:none}
 @keyframes fade{from{opacity:0}}
 
+/* ---------- dashboard & money ---------- */
+.cards3{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card .big{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:4px 0 2px}
+.card h2{font-size:17px;margin:0 0 10px}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(70px,30%) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.bar .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .bt{height:12px;background:var(--line);border-radius:99px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--flame);border-radius:99px}
+.nav{overflow-y:auto}
 /* ---------- phone ---------- */
 @media (max-width:860px){
   .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) calc(64px + env(safe-area-inset-bottom))}
   .top{padding:0 10px}.top img{height:36px}.top .biz small,.who .nm{display:none}
   .nav{grid-row:3;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
-  .nav a{flex:1;padding:6px 2px;font-size:11px}
+  .nav a{flex:1 0 64px;padding:6px 2px;font-size:11px}
+  .nav{overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none}
   .main{padding:12px}
   .ord{grid-template-columns:minmax(0,1fr)}
   .ticket{position:fixed;left:0;right:0;bottom:0;top:12dvh;z-index:40;border-radius:20px 20px 0 0;transform:translateY(105%);transition:transform .22s}

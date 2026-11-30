@@ -42,7 +42,7 @@ acts.lg_go = async () => {
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
   try { localStorage.setItem('cgpos-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
-  A.view = s.role === 'kitchen' || s.role === 'bar' ? 'kitchen' : 'tables';
+  A.view = s.role === 'kitchen' || s.role === 'bar' ? 'kitchen' : s.role === 'owner' ? 'dash' : 'tables';
   toast('Welcome, ' + s.name + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
 };

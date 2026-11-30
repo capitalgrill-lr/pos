@@ -11,16 +11,26 @@ import { vOrder } from './views/order.js';
 import { vOrders } from './views/orders.js';
 import { vKitchen } from './views/kitchen.js';
 import { vSettings } from './views/settings.js';
+import { vRooms } from './views/rooms.js';
+import { vDocs } from './views/docs.js';
+import { vMoney } from './views/money.js';
+import { vDash } from './views/dash.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
 
+const floor = u => !['kitchen', 'bar'].includes(u.role), till = u => ['owner', 'manager', 'cashier'].includes(u.role);
 const NAV = [
-  ['tables', 'Tables', 'tables', u => !['kitchen', 'bar'].includes(u.role)],
-  ['orders', 'Bills', 'orders', u => !['kitchen', 'bar'].includes(u.role)],
+  ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
+  ['tables', 'Tables', 'tables', floor],
+  ['orders', 'Bills', 'orders', floor],
+  ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', () => true],
+  ['docs', 'Catering', 'docs', till],
+  ['money', 'Money', 'money', till],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
+const allowed = (u, v) => v === 'order' ? floor(u) : (NAV.find(n => n[0] === v) || [, , , () => false])[3](u);
 
 function syncPill() {
   const st = Y.status, n = S.pendingCount();
@@ -32,7 +42,8 @@ function syncPill() {
 function shell(body) {
   const u = A.user, open = S.all('orders', o => o.status === 'open').length;
   const newK = S.all('kitchen_tickets', k => k.status === 'new' && (u.role === 'kitchen' ? k.station === 'kitchen' : u.role === 'bar' ? k.station === 'bar' : true)).length;
-  const badge = { orders: open, kitchen: newK };
+  const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
+  const badge = { orders: open, kitchen: newK, rooms: overdue };
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
     <div class="who"><span class="av">${esc(u.name.slice(0, 1).toUpperCase())}</span><span class="nm">${esc(u.name)}</span></div>
@@ -46,10 +57,9 @@ function screen() {
   if (needsSetup()) return vSetup();
   if (!A.user) return vLogin();
   const u = A.user;
-  if (['kitchen', 'bar'].includes(u.role) && A.view !== 'kitchen') A.view = 'kitchen';
-  if (A.view === 'settings' && !M.isMgr(u)) A.view = 'tables';
+  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: vDocs, money: vMoney, dash: vDash }[A.view] || vTables;
   return shell(v());
 }
 

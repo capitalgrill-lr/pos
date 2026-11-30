@@ -1,0 +1,87 @@
+// Money for the day: what came in (by method and currency), expenses paid from the drawer,
+// and the end-of-day cash count compared with what should be there.
+import * as S from '../store.js';
+import * as M from '../model.js';
+import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '../util.js';
+import { A, acts, render, openModal, closeModal, mhead, approve } from '../ui.js';
+
+let day = null;
+const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+
+export function dayMoney(d) {
+  const st = M.settings();
+  const pays = S.all('payments', p => !p.void && !p.old && dayKey(p.received_at, st.dayEnd) === d);
+  const exp = S.all('expenses', e => e.day === d);
+  const by = {};
+  for (const p of pays) { const k = p.method; by[k] = by[k] || { USD: 0, LRD: 0, n: 0 }; by[k][p.currency] += Number(p.amount); by[k].n++; }
+  const sum = (L, cur) => L.filter(x => x.currency === cur).reduce((a, x) => a + Number(x.amount), 0);
+  const cash = pays.filter(p => p.method === 'Cash');
+  const count = S.all('cash_counts', c => c.day === d)[0] || null;
+  const r = { pays, exp, by, inU: sum(pays, 'USD'), inL: sum(pays, 'LRD'), cashU: sum(cash, 'USD'), cashL: sum(cash, 'LRD'), expU: sum(exp, 'USD'), expL: sum(exp, 'LRD'), count };
+  r.expectU = (Number(count && count.float_usd) || 0) + r.cashU - r.expU;
+  r.expectL = (Number(count && count.float_lrd) || 0) + r.cashL - r.expL;
+  return r;
+}
+
+export function vMoney() {
+  const today = M.today(); day = day || today;
+  const m = dayMoney(day), c = m.count, mgr = M.isMgr(A.user);
+  const diff = (got, want, cur) => { const d = Number(got) - want; const t = Math.abs(d) < (cur === 'LRD' ? 1 : 0.01) ? 'Correct' : (d > 0 ? 'Over by ' : 'Short by ') + money(Math.abs(d), cur); return `<span class="tag ${t === 'Correct' ? 'green' : d > 0 ? 'gold' : 'red'}">${t}</span>`; };
+  return `<div class="page-h"><div><h1>Money</h1><span class="mut small">Business day ${esc(day)}${day === today ? ' (today)' : ''} · ends ${M.settings().dayEnd}:00 next morning</span></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}</div></div>
+    <div class="cards3">
+      <div class="card"><small class="mut">Received US$</small><div class="big num">${usd(m.inU)}</div></div>
+      <div class="card"><small class="mut">Received L$</small><div class="big num">${lrd(m.inL)}</div></div>
+      <div class="card"><small class="mut">Expenses</small><div class="big num">${usd(m.expU)}${m.expL ? ' + ' + lrd(m.expL) : ''}</div></div></div>
+    <div class="card" style="margin:14px 0"><h2>How it was paid</h2><table><thead><tr><th>Method</th><th class="n">US$</th><th class="n">L$</th><th class="n">Payments</th></tr></thead><tbody>
+      ${Object.entries(m.by).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : '—'}</td><td class="n">${v.LRD ? lrd(v.LRD) : '—'}</td><td class="n">${v.n}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing received yet.</td></tr>'}
+      <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.length}</td></tr></tbody></table></div>
+    <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${A.user.role !== 'server' ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
+      <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
+    <div class="card"><h2>Cash count</h2><p class="mut small">Count the cash in the drawer at closing. “Float” is the change money that was in the drawer at the start.</p>
+      <table><tbody>
+      <tr><td>Float at start</td><td class="n">${usd(c ? c.float_usd || 0 : 0)}</td><td class="n">${lrd(c ? c.float_lrd || 0 : 0)}</td></tr>
+      <tr><td>+ Cash sales</td><td class="n">${usd(m.cashU)}</td><td class="n">${lrd(m.cashL)}</td></tr>
+      <tr><td>− Expenses</td><td class="n">${usd(m.expU)}</td><td class="n">${lrd(m.expL)}</td></tr>
+      <tr><td><b>Should be in the drawer</b></td><td class="n"><b>${usd(m.expectU)}</b></td><td class="n"><b>${lrd(m.expectL)}</b></td></tr>
+      ${c && c.counted_usd != null ? `<tr><td><b>Counted</b> by ${esc(c.counted_by || '')}</td><td class="n"><b>${usd(c.counted_usd)}</b><br>${diff(c.counted_usd, m.expectU, 'USD')}</td><td class="n"><b>${lrd(c.counted_lrd)}</b><br>${diff(c.counted_lrd, m.expectL, 'LRD')}</td></tr>` : ''}
+      </tbody></table>
+      ${A.user.role !== 'server' ? `<div class="grid2" style="margin-top:12px">
+        <label class="f">Float US$<input id="cc-fu" type="number" inputmode="decimal" value="${c ? c.float_usd ?? '' : ''}"></label><label class="f">Float L$<input id="cc-fl" type="number" inputmode="decimal" value="${c ? c.float_lrd ?? '' : ''}"></label>
+        <label class="f">Counted US$<input id="cc-u" type="number" inputmode="decimal" value="${c ? c.counted_usd ?? '' : ''}"></label><label class="f">Counted L$<input id="cc-l" type="number" inputmode="decimal" value="${c ? c.counted_lrd ?? '' : ''}"></label></div>
+        <button class="btn go block" data-act="cc_save">Save cash count</button>` : ''}</div>`;
+}
+acts.mo_day = el => { day = shift(day, Number(el.dataset.v)); if (day > M.today()) day = M.today(); render(); };
+
+acts.ex_new = () => {
+  const staff = M.activeStaff();
+  openModal(`${mhead('Expense from the drawer')}
+    <label class="f">What for<input id="ex-d" placeholder="Charcoal, gas, ice, transport…" autofocus></label>
+    <div class="grid2"><label class="f">Amount<input id="ex-a" type="number" inputmode="decimal"></label>
+    <label class="f">Currency<select id="ex-c"><option value="LRD">L$</option><option value="USD">US$</option></select></label></div>
+    <label class="f">Who took the money<input id="ex-t" list="ex-staff" placeholder="Name"><datalist id="ex-staff">${staff.map(s => `<option value="${esc(s.name)}">`).join('')}</datalist></label>
+    <button class="btn pri block lg" data-act="ex_save">Save expense</button>`);
+};
+acts.ex_save = () => {
+  const d = $('#ex-d').value.trim(), a = parseFloat($('#ex-a').value), c = $('#ex-c').value, t = $('#ex-t').value.trim();
+  if (!d) return toast('Write what the money was for');
+  if (!(a > 0)) return toast('Enter the amount');
+  if (!t) return toast('Write who took the money');
+  S.save('expenses', { day: day || M.today(), description: d, amount: a, currency: c, taken_by: t, given_by: A.user.name });
+  M.log('Paid an expense', `${d} · ${money(a, c)} · taken by ${t}`);
+  closeModal(); toast('Expense saved'); render();
+};
+acts.ex_del = async el => {
+  const e = S.get('expenses', el.dataset.id);
+  const ok = await approve(`Remove expense “${e.description}” (${money(e.amount, e.currency)})`, true); if (!ok) return;
+  S.remove('expenses', e); M.log('Removed an expense', `${e.description} · ${money(e.amount, e.currency)} · ${ok.reason}`); render();
+};
+acts.cc_save = () => {
+  const n = id => { const v = $(id).value; return v === '' ? null : Number(v); };
+  const c = S.all('cash_counts', x => x.day === day)[0] || S.raw('cash_counts', stableId(((S.meta.business || {}).id || '') + ':cash:' + day)) || { id: stableId(((S.meta.business || {}).id || '') + ':cash:' + day), day };
+  c.deleted = false;
+  Object.assign(c, { float_usd: n('#cc-fu'), float_lrd: n('#cc-fl'), counted_usd: n('#cc-u'), counted_lrd: n('#cc-l'), counted_by: A.user.name });
+  S.save('cash_counts', c);
+  M.log('Saved the cash count', `${day} · counted ${usd(c.counted_usd || 0)} + ${lrd(c.counted_lrd || 0)}`);
+  toast('Cash count saved'); render();
+};

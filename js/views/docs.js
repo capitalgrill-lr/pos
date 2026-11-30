@@ -1,0 +1,300 @@
+// Catering and accounts: quotations, proforma invoices, invoices, payments on invoices,
+// old invoices brought forward, and bills moved to an invoice (customer pays later).
+import * as S from '../store.js';
+import * as M from '../model.js';
+import { $, esc, usd, lrd, money, nowIso, toast, uuid } from '../util.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } from '../ui.js';
+import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
+
+const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
+const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const addDays = (d, n) => new Date(new Date(d).getTime() + n * 86400000).toISOString().slice(0, 10);
+const r2 = v => Math.round(v * 100) / 100;
+const fmt = (v, cur) => cur === 'LRD' ? lrd(v) : usd(v);
+
+export function docTotals(d) {
+  const sub = (d.lines || []).reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const disc = sub * (Number(d.discount_pct) || 0) / 100;
+  const svc = (sub - disc) * (Number(d.service_pct) || 0) / 100;
+  const tax = (sub - disc + svc) * (Number(d.tax_pct) || 0) / 100;
+  const total = d.currency === 'LRD' ? Math.round(sub - disc + svc + tax) : r2(sub - disc + svc + tax);
+  const deposit = total * (Number(d.deposit_pct) || 0) / 100;
+  const pays = d.id ? S.all('payments', p => p.document_id === d.id && !p.void) : [];
+  const paid = pays.reduce((a, p) => a + (p.currency === d.currency ? Number(p.amount) : p.currency === 'LRD' ? Number(p.amount) / Number(p.rate) : Number(p.amount) * Number(p.rate)), 0);
+  const balance = Math.max(0, d.currency === 'LRD' ? Math.round(total - paid) : r2(total - paid));
+  return { sub, disc, svc, tax, total, deposit, paid, balance, pays };
+}
+const statusOf = d => {
+  if (d.status === 'Cancelled' || d.type !== 'invoice') return d.status;
+  const t = docTotals(d); return t.paid <= 0.004 ? (d.status === 'Draft' ? 'Draft' : 'Unpaid') : t.balance <= 0.004 ? 'Paid' : 'Part paid';
+};
+const tagFor = s => ({ Paid: 'green', 'Part paid': 'gold', Unpaid: 'red', Accepted: 'green', Sent: 'blue', Cancelled: 'red', Converted: '' }[s] || '');
+
+// ---------------- list ----------------
+let tab = 'quote', q = '';
+export function vDocs() {
+  const all = S.all('documents').sort((a, b) => (b.doc_date + b.created_at).localeCompare(a.doc_date + a.created_at));
+  const list = all.filter(d => d.type === tab && (!q || (d.number + ' ' + (d.customer.name || '') + ' ' + (d.customer.org || '') + ' ' + (d.event.name || '')).toLowerCase().includes(q.toLowerCase())));
+  const owed = all.filter(d => d.type === 'invoice' && d.status !== 'Cancelled').map(d => [d.currency, docTotals(d).balance]);
+  const owedU = owed.filter(x => x[0] === 'USD').reduce((a, x) => a + x[1], 0), owedL = owed.filter(x => x[0] === 'LRD').reduce((a, x) => a + x[1], 0);
+  return `<div class="page-h"><div><h1>Catering & invoices</h1><span class="mut small">Customers owe ${usd(owedU)}${owedL ? ' + ' + lrd(owedL) : ''} on invoices</span></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="dc_old">+ Old invoice</button><button class="btn pri" data-act="dc_new" data-v="${tab}">+ New ${TYPES[tab].toLowerCase()}</button></div></div>
+    <div class="chips" style="margin-bottom:10px">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="dc_tab" data-v="${k}">${l}s (${all.filter(d => d.type === k).length})</button>`).join('')}</div>
+    <input id="dc-q" placeholder="Search by number, customer or event" value="${esc(q)}" data-in="dc_q" style="margin-bottom:12px">
+    <div class="list">${list.length ? list.map(d => { const t = docTotals(d), s = statusOf(d); return `<button class="li" data-act="dc_open" data-id="${d.id}">
+      <div class="grow"><b>${esc(d.customer.name || d.customer.org || 'No name')}</b>${d.customer.org && d.customer.name ? ' <span class="mut small">' + esc(d.customer.org) + '</span>' : ''} <span class="tag ${tagFor(s)}">${esc(s)}</span>${d.old ? ' <span class="tag">old</span>' : ''}<br>
+      <span class="mut small">${esc(d.number)} · ${esc(d.doc_date)}${d.event.name ? ' · ' + esc(d.event.name) : ''}${d.event.date ? ' on ' + esc(d.event.date) : ''}</span></div>
+      <div style="text-align:right"><b class="num">${fmt(t.total, d.currency)}</b>${d.type === 'invoice' && t.paid > 0 && t.balance > 0 ? `<br><span class="small" style="color:var(--flame-d)">owes ${fmt(t.balance, d.currency)}</span>` : ''}</div></button>`; }).join('') : `<p class="empty">No ${TYPES[tab].toLowerCase()}s yet.</p>`}</div>`;
+}
+acts.dc_tab = el => { tab = el.dataset.v; render(); };
+inputs.dc_q = el => { q = el.value; render(); };
+
+// ---------------- editor ----------------
+let D = null;   // document being edited (a copy)
+const blank = type => ({
+  id: null, type, number: '', doc_date: todayIso(), valid_until: type === 'quote' ? addDays(todayIso(), 14) : null, due_date: type === 'invoice' ? addDays(todayIso(), 14) : null,
+  currency: 'USD', customer: {}, event: {}, lines: [{ desc: '', qty: 1, price: 0 }], discount_pct: 0, service_pct: 0, tax_pct: Number(M.settings().tax) || 0,
+  deposit_pct: type === 'proforma' ? 50 : 0, notes: '', terms: type === 'quote' ? 'Prices valid until the date above. A deposit confirms the booking.' : type === 'proforma' ? 'Please pay the deposit to confirm the booking. The balance is due on the day of the event.' : 'Please pay by the due date.', status: 'Draft',
+});
+acts.dc_new = el => { D = blank(el.dataset.v); edit(); };
+acts.dc_open = el => view(el.dataset.id);
+
+function edit() {
+  const c = D.customer, e = D.event, t = docTotals(D);
+  openModal(`${mhead((D.id ? 'Edit ' : 'New ') + TYPES[D.type].toLowerCase() + (D.number ? ' ' + esc(D.number) : ''))}
+    <h3>Customer</h3><div class="grid2">
+    <label class="f">Name<input data-in="dc_f" data-k="customer.name" value="${esc(c.name || '')}" autofocus></label>
+    <label class="f">Company / organisation<input data-in="dc_f" data-k="customer.org" value="${esc(c.org || '')}"></label>
+    <label class="f">Phone<input type="tel" data-in="dc_f" data-k="customer.phone" value="${esc(c.phone || '')}"></label>
+    <label class="f">Email<input type="email" data-in="dc_f" data-k="customer.email" value="${esc(c.email || '')}"></label>
+    <label class="f">Address<input data-in="dc_f" data-k="customer.address" value="${esc(c.address || '')}"></label></div>
+    <h3>Event (for catering)</h3><div class="grid2">
+    <label class="f">Event<input data-in="dc_f" data-k="event.name" value="${esc(e.name || '')}" placeholder="Wedding, workshop, birthday…"></label>
+    <label class="f">Event date<input type="date" data-in="dc_f" data-k="event.date" value="${esc(e.date || '')}"></label>
+    <label class="f">Place<input data-in="dc_f" data-k="event.place" value="${esc(e.place || '')}"></label>
+    <label class="f">Number of guests<input type="number" data-in="dc_f" data-k="event.guests" value="${esc(e.guests || '')}"></label></div>
+    <h3>Items</h3>
+    <div class="chips" style="margin-bottom:10px"><button class="chip${D.currency === 'USD' ? ' on' : ''}" data-act="dc_cur" data-v="USD">Prices in US$</button><button class="chip${D.currency === 'LRD' ? ' on' : ''}" data-act="dc_cur" data-v="LRD">Prices in L$</button></div>
+    <div id="dc-lines">${linesHtml()}</div>
+    <div class="row" style="margin:8px 0 14px;flex-wrap:wrap"><button class="btn sm" data-act="dc_line">+ Add line</button><button class="btn sm" data-act="dc_menu">+ From the menu</button></div>
+    <div class="grid2">
+    <label class="f">Discount %<input type="number" data-in="dc_f" data-k="discount_pct" value="${D.discount_pct}"></label>
+    <label class="f">Service charge %<input type="number" data-in="dc_f" data-k="service_pct" value="${D.service_pct}"></label>
+    <label class="f">Tax %<input type="number" data-in="dc_f" data-k="tax_pct" value="${D.tax_pct}"></label>
+    ${D.type !== 'invoice' ? `<label class="f">Deposit to confirm %<input type="number" data-in="dc_f" data-k="deposit_pct" value="${D.deposit_pct}"></label>` : ''}
+    <label class="f">Date<input type="date" data-in="dc_f" data-k="doc_date" value="${esc(D.doc_date)}"></label>
+    ${D.type === 'quote' ? `<label class="f">Valid until<input type="date" data-in="dc_f" data-k="valid_until" value="${esc(D.valid_until || '')}"></label>` : `<label class="f">Payment due<input type="date" data-in="dc_f" data-k="due_date" value="${esc(D.due_date || '')}"></label>`}
+    </div>
+    <label class="f">Notes (menu details, setup, etc.)<textarea rows="2" data-in="dc_f" data-k="notes">${esc(D.notes || '')}</textarea></label>
+    <label class="f">Terms<textarea rows="2" data-in="dc_f" data-k="terms">${esc(D.terms || '')}</textarea></label>
+    <div class="due" id="dc-tot">${totHtml(t)}</div>
+    <button class="btn pri block lg" data-act="dc_save">Save</button>`, { wide: true });
+}
+const linesHtml = () => D.lines.map((l, i) => `<div class="row" style="margin-bottom:8px;gap:6px">
+  <input style="flex:3" placeholder="Description (e.g. Jollof rice buffet per person)" value="${esc(l.desc)}" data-in="dc_l" data-i="${i}" data-k="desc">
+  <input style="flex:.8;min-width:56px" type="number" inputmode="decimal" placeholder="Qty" value="${l.qty}" data-in="dc_l" data-i="${i}" data-k="qty">
+  <input style="flex:1.2;min-width:76px" type="number" inputmode="decimal" placeholder="Price" value="${l.price}" data-in="dc_l" data-i="${i}" data-k="price">
+  <button class="btn sm ghost" style="flex:none" data-act="dc_rmline" data-i="${i}" aria-label="Remove line">✕</button></div>`).join('');
+const totHtml = t => `<div><small>Total</small><strong class="num">${fmt(t.total, D.currency)}</strong></div><div style="text-align:right;font-size:13px">Subtotal ${fmt(t.sub, D.currency)}${t.disc ? '<br>Discount −' + fmt(t.disc, D.currency) : ''}${t.svc ? '<br>Service ' + fmt(t.svc, D.currency) : ''}${t.tax ? '<br>Tax ' + fmt(t.tax, D.currency) : ''}${t.deposit && D.type !== 'invoice' ? '<br>Deposit ' + fmt(t.deposit, D.currency) : ''}</div>`;
+const retotal = () => { const n = $('#dc-tot'); if (n) n.innerHTML = totHtml(docTotals(D)); };
+inputs.dc_f = el => {
+  const [a, b] = el.dataset.k.split('.');
+  const v = el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value;
+  if (b) D[a] = { ...D[a], [b]: v }; else D[a] = v;
+  retotal();
+};
+inputs.dc_l = el => { const l = D.lines[Number(el.dataset.i)]; l[el.dataset.k] = el.dataset.k === 'desc' ? el.value : Number(el.value) || 0; retotal(); };
+acts.dc_cur = el => { D.currency = el.dataset.v; edit(); };
+acts.dc_line = () => { D.lines.push({ desc: '', qty: 1, price: 0 }); edit(); };
+acts.dc_rmline = el => { D.lines.splice(Number(el.dataset.i), 1); if (!D.lines.length) D.lines.push({ desc: '', qty: 1, price: 0 }); edit(); };
+acts.dc_menu = () => {
+  const items = S.all('menu_items', m => m.active !== false && m.area !== 'Rooms').sort((a, b) => a.name.localeCompare(b.name));
+  const keepD = D;
+  openModal(`${mhead('Add from the menu')}<div class="list" style="max-height:60vh;overflow:auto">${items.map(m => `<button class="li" data-act="dc_menuadd" data-id="${m.id}"><div class="grow">${esc(m.name)}</div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>
+    <button class="btn block" style="margin-top:10px" data-act="dc_back">Back</button>`, { wide: true });
+  acts.dc_back = () => { D = keepD; edit(); };
+};
+acts.dc_menuadd = el => {
+  const m = S.get('menu_items', el.dataset.id), r = M.rate();
+  const price = m.currency === D.currency ? m.price : D.currency === 'USD' ? r2(m.price / r) : Math.round(m.price * r);
+  D.lines = D.lines.filter(l => l.desc || l.price);
+  D.lines.push({ desc: m.name, qty: Number(D.event.guests) || 1, price }); edit();
+};
+acts.dc_save = () => {
+  D.lines = D.lines.filter(l => (l.desc || '').trim() || Number(l.price));
+  if (!D.customer.name && !D.customer.org) { toast('Enter the customer name'); return; }
+  if (!D.lines.length) { D.lines.push({ desc: '', qty: 1, price: 0 }); toast('Add at least one item'); return; }
+  const isNew = !D.id;
+  if (isNew) D.number = M.nextNumber(PREFIX[D.type]);
+  for (const k of ['discount_pct', 'service_pct', 'tax_pct', 'deposit_pct']) D[k] = Number(D[k]) || 0;
+  const row = S.save('documents', isNew ? { ...D, id: undefined } : Object.assign(S.get('documents', D.id), D));
+  M.log(isNew ? 'Created a ' + TYPES[D.type].toLowerCase() : 'Changed a ' + TYPES[D.type].toLowerCase(), row.number + ' · ' + (row.customer.name || row.customer.org) + ' · ' + fmt(docTotals(row).total, row.currency));
+  D = null; render(); view(row.id);
+};
+
+// ---------------- view one document ----------------
+function view(id) {
+  const d = S.get('documents', id); if (!d) return;
+  const t = docTotals(d), s = statusOf(d), mgr = M.isMgr(A.user);
+  openModal(`${mhead(TYPES[d.type] + ' ' + esc(d.number))}
+    <p style="margin-top:0"><span class="tag ${tagFor(s)}">${esc(s)}</span>${d.from_number ? ' <span class="mut small">from ' + esc(d.from_number) + '</span>' : ''}</p>
+    <div class="info"><b>${esc(d.customer.name || '')}</b>${d.customer.org ? ' · ' + esc(d.customer.org) : ''}${d.customer.phone ? '<br>' + esc(d.customer.phone) : ''}${d.event.name ? `<br>${esc(d.event.name)}${d.event.date ? ' · ' + esc(d.event.date) : ''}${d.event.guests ? ' · ' + esc(d.event.guests) + ' guests' : ''}` : ''}</div>
+    <table><tbody>${d.lines.map(l => `<tr><td>${esc(l.qty)} × ${esc(l.desc)}</td><td class="n">${fmt(l.qty * l.price, d.currency)}</td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td class="n"><b>${fmt(t.total, d.currency)}</b></td></tr>
+    ${d.type !== 'invoice' && t.deposit ? `<tr><td>Deposit ${d.deposit_pct}%</td><td class="n">${fmt(t.deposit, d.currency)}</td></tr>` : ''}
+    ${t.pays.map(p => `<tr><td class="mut">Paid ${esc(p.received_at.slice(0, 10))} · ${esc(p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</td><td class="n mut">−${money(p.amount, p.currency)}</td></tr>`).join('')}
+    ${t.pays.length ? `<tr><td><b>Balance</b></td><td class="n"><b>${fmt(t.balance, d.currency)}</b></td></tr>` : ''}</tbody></table>
+    <div class="grid2" style="gap:10px;margin-top:14px">
+      <button class="btn" data-act="dc_pdf" data-id="${d.id}">PDF / share</button>
+      ${d.status !== 'Cancelled' ? `<button class="btn" data-act="dc_edit" data-id="${d.id}">Edit</button>` : ''}
+      ${d.type === 'quote' && d.status !== 'Cancelled' ? `<button class="btn" data-act="dc_conv" data-id="${d.id}" data-v="proforma">Make proforma</button>` : ''}
+      ${d.type !== 'invoice' && d.status !== 'Cancelled' ? `<button class="btn go" data-act="dc_conv" data-id="${d.id}" data-v="invoice">Make invoice</button>` : ''}
+      ${d.type === 'invoice' && t.balance > 0 && d.status !== 'Cancelled' && A.user.role !== 'server' ? `<button class="btn go" data-act="dc_pay" data-id="${d.id}">Record payment</button>` : ''}
+      ${d.type !== 'invoice' && d.status === 'Draft' ? `<button class="btn" data-act="dc_mark" data-id="${d.id}" data-v="Sent">Mark as sent</button>` : ''}
+      ${d.type !== 'invoice' && ['Draft', 'Sent'].includes(d.status) ? `<button class="btn" data-act="dc_mark" data-id="${d.id}" data-v="Accepted">Customer accepted</button>` : ''}
+      ${d.status !== 'Cancelled' && (mgr || !t.paid) ? `<button class="btn danger" data-act="dc_cancel" data-id="${d.id}">Cancel</button>` : ''}
+    </div>`, { wide: true });
+}
+acts.dc_edit = el => { D = JSON.parse(JSON.stringify(S.get('documents', el.dataset.id))); edit(); };
+acts.dc_mark = el => { const d = S.get('documents', el.dataset.id); d.status = el.dataset.v; S.save('documents', d); M.log('Marked ' + d.number + ' as ' + d.status.toLowerCase()); view(d.id); };
+acts.dc_cancel = async el => {
+  const d = S.get('documents', el.dataset.id);
+  const ok = await approve(`Cancel ${TYPES[d.type].toLowerCase()} ${d.number}`, true); if (!ok) return;
+  d.status = 'Cancelled'; d.notes = ((d.notes || '') + '\nCancelled: ' + ok.reason).trim(); S.save('documents', d);
+  if (d.from_order_id) { const o = S.get('orders', d.from_order_id); if (o && o.status === 'invoiced') { o.status = 'open'; o.closed_at = null; S.save('orders', o); } }
+  M.log('Cancelled a ' + TYPES[d.type].toLowerCase(), d.number + ' · ' + ok.reason + ' · by ' + ok.by); render(); view(d.id);
+};
+acts.dc_conv = el => {
+  const d = S.get('documents', el.dataset.id), type = el.dataset.v;
+  const n = S.save('documents', { ...JSON.parse(JSON.stringify(d)), id: undefined, created_at: undefined, created_by: undefined, device: undefined, type, number: M.nextNumber(PREFIX[type]), doc_date: todayIso(), status: type === 'invoice' ? 'Unpaid' : 'Draft', from_number: d.number,
+    due_date: type === 'invoice' ? (d.event.date || addDays(todayIso(), 14)) : null, valid_until: null, deposit_pct: type === 'invoice' ? 0 : d.deposit_pct || 50,
+    terms: blank(type).terms });
+  d.status = 'Converted'; S.save('documents', d);
+  M.log('Made a ' + TYPES[type].toLowerCase(), n.number + ' from ' + d.number);
+  tab = type; render(); view(n.id);
+};
+
+// ---------------- payments on an invoice ----------------
+const PM = ['Cash', 'Orange Money', 'MTN MoMo', 'Bank transfer', 'Cheque', 'Card'];
+acts.dc_pay = el => {
+  const d = S.get('documents', el.dataset.id), t = docTotals(d);
+  openModal(`${mhead('Payment on ' + esc(d.number))}
+    <div class="due"><div><small>Balance</small><strong class="num">${fmt(t.balance, d.currency)}</strong></div><div style="text-align:right"><small>${esc(d.customer.name || d.customer.org)}</small></div></div>
+    <div class="grid2"><label class="f">Method<select id="dp-m">${PM.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <label class="f">Currency<select id="dp-c"><option value="USD" ${d.currency === 'USD' ? 'selected' : ''}>US$</option><option value="LRD" ${d.currency === 'LRD' ? 'selected' : ''}>L$</option></select></label>
+    <label class="f">Amount<input id="dp-a" type="number" inputmode="decimal" value="${t.balance}" autofocus></label>
+    <label class="f">Transaction ID / cheque no.<input id="dp-r"></label></div>
+    <p class="mut small">Rate today: L$${M.rate()} = $1</p>
+    <button class="btn go block lg" data-act="dc_paygo" data-id="${d.id}">Save payment</button>`);
+};
+acts.dc_paygo = el => {
+  const d = S.get('documents', el.dataset.id), a = parseFloat($('#dp-a').value), m = $('#dp-m').value, cur = $('#dp-c').value, ref = $('#dp-r').value.trim();
+  if (!(a > 0)) return toast('Enter the amount');
+  if (['Orange Money', 'MTN MoMo', 'Bank transfer', 'Cheque'].includes(m) && ref.length < 3) return toast('Enter the transaction ID');
+  S.save('payments', { document_id: d.id, method: m, currency: cur, amount: a, ref: ref || null, rate: M.rate(), received_by: A.user.name, received_at: nowIso(), receipt_no: d.number });
+  const t = docTotals(d); d.status = t.balance <= 0.004 ? 'Paid' : 'Part paid'; S.save('documents', d);
+  M.log('Payment on invoice', `${d.number} · ${m} ${money(a, cur)}${ref ? ' · ' + ref : ''}`);
+  toast('Payment saved'); render(); view(d.id);
+};
+
+// ---------------- old invoices (from before this system) ----------------
+acts.dc_old = () => {
+  openModal(`${mhead('Old invoice (before this system)')}
+    <p class="mut" style="margin-top:0">For customers who already owed money before. Enter the straight amount.</p>
+    <div class="grid2"><label class="f">Customer name<input id="oi-n" autofocus></label><label class="f">Company<input id="oi-o"></label>
+    <label class="f">Phone<input id="oi-p" type="tel"></label><label class="f">Old invoice number (if any)<input id="oi-no"></label>
+    <label class="f">Invoice date<input id="oi-d" type="date" value="${todayIso()}"></label><label class="f">What it was for<input id="oi-w" placeholder="Catering for…"></label>
+    <label class="f">Currency<select id="oi-c"><option value="USD">US$</option><option value="LRD">L$</option></select></label>
+    <label class="f">Total amount<input id="oi-a" type="number" inputmode="decimal"></label>
+    <label class="f">Already paid before (if any)<input id="oi-paid" type="number" inputmode="decimal" value="0"></label></div>
+    <button class="btn pri block lg" data-act="dc_oldgo">Save old invoice</button>`);
+};
+acts.dc_oldgo = () => {
+  const name = $('#oi-n').value.trim(), org = $('#oi-o').value.trim(), a = parseFloat($('#oi-a').value), paid = parseFloat($('#oi-paid').value) || 0, cur = $('#oi-c').value;
+  if (!name && !org) return toast('Enter the customer name');
+  if (!(a > 0)) return toast('Enter the amount');
+  if (paid > a) return toast('Paid is more than the total');
+  const d = S.save('documents', { ...blank('invoice'), id: undefined, number: $('#oi-no').value.trim() || M.nextNumber('OLD'), doc_date: $('#oi-d').value || todayIso(), due_date: null, currency: cur, tax_pct: 0,
+    customer: { name, org, phone: $('#oi-p').value.trim() }, lines: [{ desc: $('#oi-w').value.trim() || 'Balance brought forward', qty: 1, price: a }], terms: '', status: paid >= a ? 'Paid' : 'Unpaid', old: true });
+  if (paid > 0) S.save('payments', { document_id: d.id, method: 'Paid before system', currency: cur, amount: paid, rate: M.rate(), received_by: A.user.name, received_at: new Date(d.doc_date).toISOString(), receipt_no: d.number, old: true });
+  M.log('Added an old invoice', d.number + ' · ' + (name || org) + ' · ' + fmt(a, cur));
+  tab = 'invoice'; closeModal(); render(); view(d.id);
+};
+
+// ---------------- move an open bill to an invoice (pay later) ----------------
+export function billToInvoice(order) {
+  openModal(`${mhead('Put ' + esc(order.table_label || order.number) + ' on an invoice')}
+    <p class="mut" style="margin-top:0">The customer takes the food now and pays later. The bill closes and an invoice is made.</p>
+    <div class="grid2"><label class="f">Customer name<input id="bi-n" autofocus></label><label class="f">Company<input id="bi-o"></label>
+    <label class="f">Phone<input id="bi-p" type="tel"></label><label class="f">Pay by<input id="bi-d" type="date" value="${addDays(todayIso(), 7)}"></label></div>
+    <button class="btn pri block lg" data-act="bi_go" data-id="${order.id}">Make invoice</button>`);
+}
+acts.bi_go = async el => {
+  const o = S.get('orders', el.dataset.id), name = $('#bi-n').value.trim(), org = $('#bi-o').value.trim(), phone = $('#bi-p').value.trim(), due = $('#bi-d').value;
+  if (!name && !org) return toast('Enter the customer name');
+  if (!phone) return toast('Enter a phone number so we can follow up');
+  const ok = await approve(`Put bill ${o.number} (${usd(o.total_usd)}) on an invoice for ${name || org}`); if (!ok) return;
+  const r = o.rate || M.rate(), lines = M.orderLines(o.id).filter(l => !l.void);
+  const d = S.save('documents', { ...blank('invoice'), id: undefined, number: M.nextNumber('INV'), currency: 'USD', due_date: due, customer: { name, org, phone },
+    lines: lines.map(l => ({ desc: l.name, qty: Number(l.qty), price: l.currency === 'LRD' ? r2(l.price / r) : Number(l.price) })),
+    discount_pct: o.discount_pct, service_pct: o.service_pct, tax_pct: o.tax_pct, status: 'Unpaid', from_number: o.number, from_order_id: o.id, notes: 'From bill ' + o.number + (o.table_label ? ' (' + o.table_label + ')' : '') });
+  o.status = 'invoiced'; o.closed_at = nowIso(); S.save('orders', o);
+  M.log('Moved a bill to an invoice', `${o.number} → ${d.number} · ${name || org} · approved by ${ok.by}`);
+  A.view = 'docs'; A.orderId = null; tab = 'invoice'; closeModal(); render(); view(d.id);
+};
+
+// ---------------- A4 PDF ----------------
+acts.dc_pdf = async el => {
+  const d = S.get('documents', el.dataset.id);
+  try { await docPdf(d); } catch (e) { toast(e.message); }
+};
+export async function docPdf(d) {
+  await loadPdf();
+  const st = M.settings(), t = docTotals(d), cur = d.currency;
+  const f = v => (cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), W = 210, L = 16, R = W - 16;
+  const logo = await logoData(); if (logo) try { P.addImage(logo, 'JPEG', L, 12, 34, 25); } catch (e) {}
+  P.setFont('helvetica', 'bold'); P.setFontSize(16); P.text(M.bizName(), 56, 19);
+  P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90);
+  P.text([st.address, [st.phone && 'Tel ' + st.phone, st.email].filter(Boolean).join('  ·  '), st.tin ? 'TIN ' + st.tin : ''].filter(Boolean).flatMap(x => P.splitTextToSize(x, 90)), 56, 25);
+  P.setTextColor(207, 58, 34); P.setFont('helvetica', 'bold'); P.setFontSize(20); P.text(TYPES[d.type].toUpperCase(), R, 20, { align: 'right' });
+  P.setTextColor(20); P.setFontSize(10); P.setFont('helvetica', 'normal');
+  const meta = [['No.', d.number], ['Date', d.doc_date], d.type === 'quote' && d.valid_until ? ['Valid until', d.valid_until] : null, d.type !== 'quote' && d.due_date ? ['Due', d.due_date] : null, d.from_number ? ['Ref', d.from_number] : null].filter(Boolean);
+  meta.forEach(([k, v], i) => { P.setTextColor(110); P.text(k, R - 45, 28 + i * 5); P.setTextColor(20); P.text(String(v), R, 28 + i * 5, { align: 'right' }); });
+  let y = 50; P.setDrawColor(230); P.line(L, y - 4, R, y - 4);
+  P.setFontSize(8); P.setTextColor(110); P.text('BILL TO', L, y); if (d.event.name || d.event.date) P.text('EVENT', 110, y);
+  P.setFontSize(10); P.setTextColor(20); y += 5;
+  const cl = [d.customer.name, d.customer.org, d.customer.address, d.customer.phone, d.customer.email].filter(Boolean);
+  const ev = [d.event.name, d.event.date && 'Date: ' + d.event.date, d.event.place && 'Place: ' + d.event.place, d.event.guests && 'Guests: ' + d.event.guests].filter(Boolean);
+  P.setFont('helvetica', 'bold'); P.text(cl[0] || '', L, y); P.setFont('helvetica', 'normal'); P.text(cl.slice(1), L, y + 5); P.text(ev, 110, y);
+  y += Math.max(cl.length, ev.length) * 5 + 8;
+  // table
+  P.setFillColor(18, 14, 13); P.rect(L, y - 5, R - L, 8, 'F'); P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(9);
+  P.text('DESCRIPTION', L + 3, y); P.text('QTY', 132, y, { align: 'right' }); P.text('PRICE', 160, y, { align: 'right' }); P.text('AMOUNT', R - 3, y, { align: 'right' });
+  P.setTextColor(20); P.setFont('helvetica', 'normal'); P.setFontSize(10); y += 9;
+  for (const l of d.lines) {
+    const desc = P.splitTextToSize(String(l.desc || ''), 100);
+    if (y + desc.length * 5 > 265) { P.addPage(); y = 20; }
+    P.text(desc, L + 3, y); P.text(String(l.qty), 132, y, { align: 'right' }); P.text(f(l.price), 160, y, { align: 'right' }); P.text(f(l.qty * l.price), R - 3, y, { align: 'right' });
+    y += desc.length * 5 + 2; P.setDrawColor(235); P.line(L, y - 3, R, y - 3);
+  }
+  y += 3;
+  const row = (k, v, bold) => { if (y > 280) { P.addPage(); y = 20; } P.setFont('helvetica', bold ? 'bold' : 'normal'); P.text(k, 150, y, { align: 'right' }); P.text(v, R - 3, y, { align: 'right' }); y += 6; };
+  row('Subtotal', f(t.sub));
+  if (t.disc) row('Discount ' + d.discount_pct + '%', '-' + f(t.disc));
+  if (t.svc) row('Service ' + d.service_pct + '%', f(t.svc));
+  if (t.tax) row('Tax ' + d.tax_pct + '%', f(t.tax));
+  P.setFontSize(12); row('TOTAL', f(t.total), true); P.setFontSize(10);
+  if (cur === 'USD') { P.setTextColor(110); row('In L$ at ' + M.rate(), 'L$' + Math.round(t.total * M.rate()).toLocaleString('en-US')); P.setTextColor(20); }
+  if (d.type !== 'invoice' && t.deposit) row('Deposit to confirm (' + d.deposit_pct + '%)', f(t.deposit), true);
+  if (t.paid > 0) { row('Paid', '-' + f(t.paid)); row('BALANCE DUE', f(t.balance), true); }
+  y += 4;
+  const pay = ['How to pay:', 'Orange Money merchant ' + st.om + '  (L$ *144*253#  ·  US$ *144*164#)', 'MTN MoMo merchant ' + st.momo + '  (*156*3#)', st.bank ? 'Bank: ' + st.bank : ''].filter(Boolean);
+  const blocks = [d.notes && ['Notes:', ...P.splitTextToSize(d.notes, R - L)], d.terms && ['Terms:', ...P.splitTextToSize(d.terms, R - L)], pay].filter(Boolean);
+  P.setFontSize(9);
+  for (const b of blocks) { if (y + b.length * 4.5 > 285) { P.addPage(); y = 20; } P.setFont('helvetica', 'bold'); P.text(b[0], L, y); P.setFont('helvetica', 'normal'); P.text(b.slice(1), L, y + 4.5); y += b.length * 4.5 + 4; }
+  P.setTextColor(140); P.setFontSize(8); P.text('Thank you for choosing ' + M.bizName() + '.', W / 2, 290, { align: 'center' });
+  if (t.balance <= 0.004 && d.type === 'invoice' && t.paid > 0) { P.setTextColor(17, 134, 90); P.setFontSize(40); P.setFont('helvetica', 'bold'); P.text('PAID', 150, 140, { angle: 20 }); }
+  await saveBlob(P.output('blob'), `${TYPES[d.type]} ${d.number} ${d.customer.name || d.customer.org || ''}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
+}

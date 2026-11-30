@@ -28,7 +28,7 @@ export const mhead = (title, close = true) => `<div class="mh"><h2>${title}</h2>
 // Simple yes/no question.
 export function ask(title, text, okLabel = 'Yes', danger = false) {
   return new Promise(res => {
-    acts._askyes = () => { closeModal(); res(true); };
+    acts._askyes = () => { res(true); closeModal(); };
     openModal(`${mhead(title)}<p>${text}</p><div class="row" style="margin-top:16px"><button class="btn" data-act="mclose">Cancel</button><button class="btn ${danger ? 'pri' : 'go'}" data-act="_askyes">${okLabel}</button></div>`, { onClose: () => res(false) });
   });
 }

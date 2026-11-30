@@ -1,6 +1,6 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
 import * as S from './store.js';
-import { sha256, randomSalt, dayKey, nowIso, pad } from './util.js';
+import { sha256, randomSalt, dayKey, nowIso, pad, stableId } from './util.js';
 
 export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar' };
 export const AREAS = ['Food', 'Drinks', 'Rooms'];
@@ -25,7 +25,7 @@ export function rate() {
 export function setRate(v) {
   const day = dayKey(Date.now(), settings().dayEnd);
   const ex = S.all('rates', r => r.day === day)[0];
-  S.save('rates', Object.assign(ex || { day }, { rate: Number(v) }));
+  S.save('rates', Object.assign(ex || { id: stableId(((S.meta.business || {}).id || '') + ':rate:' + day), day }, { rate: Number(v) }));
 }
 export const today = () => dayKey(Date.now(), settings().dayEnd);
 
@@ -61,7 +61,7 @@ export function nextNumber(prefix = '') {
   const k = 'seq_' + prefix;
   const n = (S.meta[k] || 1000) + 1;
   S.setMeta(k, n);
-  return code + prefix + '-' + n;
+  return prefix ? prefix + '-' + code + n : code + '-' + n;
 }
 
 // ---------- staff ----------

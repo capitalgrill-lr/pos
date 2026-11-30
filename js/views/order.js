@@ -5,6 +5,7 @@ import { $, esc, usd, lrd, money, nowIso, toast, ago } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { openPay, showReceipt } from './pay.js';
 import { printText, shareText } from '../print.js';
+import { billToInvoice } from './docs.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -166,8 +167,10 @@ acts.od_more = () => {
     <label class="f">Guests<input id="om-guests" type="number" inputmode="numeric" min="0" value="${esc(o.guests ?? '')}"></label>
     <label class="f">Move to table<select id="om-table"><option value="">Keep where it is</option>${tables.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.area)})</option>`).join('')}</select></label></div>
     <button class="btn pri block" data-act="om_save">Save</button><div class="sep"></div>
-    <div class="row"><button class="btn" data-act="om_disc">Discount${o.discount_pct ? ' (' + o.discount_pct + '%)' : ''}</button><button class="btn danger" data-act="om_void">Cancel this bill</button></div>`);
+    <div class="row"><button class="btn" data-act="om_disc">Discount${o.discount_pct ? ' (' + o.discount_pct + '%)' : ''}</button><button class="btn danger" data-act="om_void">Cancel this bill</button></div>
+    ${A.user.role !== 'server' && M.orderLines(o.id).some(l => !l.void) ? '<button class="btn block" style="margin-top:10px" data-act="om_inv">Customer pays later → make invoice</button>' : ''}`);
 };
+acts.om_inv = () => billToInvoice(order());
 acts.om_save = () => {
   const o = order(); const sid = $('#om-server').value, tid = $('#om-table').value;
   const sv = sid ? S.get('staff', sid) : null;

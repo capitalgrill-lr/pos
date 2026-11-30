@@ -8,11 +8,11 @@ export function printText(text, withLogo = true) {
 }
 
 let jspdfP = null;
-const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspdfP = new Promise((res, rej) => {
+export const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspdfP = new Promise((res, rej) => {
   const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => { jspdfP = null; rej(new Error('PDF maker did not load')); };
   document.head.append(s);
 })));
-async function logoData() {
+export async function logoData() {
   try { const b = await (await fetch('img/logo.jpg')).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (e) { return null; }
 }
 
@@ -20,7 +20,7 @@ async function logoData() {
 export async function receiptPdf(text, filename, withLogo = true) {
   await loadPdf();
   const lines = text.replace(/[   ]/g, ' ').split('\n'), lh = 4.2, top = withLogo ? 38 : 10;
-  const d = new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] });
+  const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
   const logo = withLogo ? await logoData() : null;
   if (logo) try { d.addImage(logo, 'JPEG', 22, 4, 36, 26.5); } catch (e) {}
   d.setFont('courier', 'normal'); d.setFontSize(9);
@@ -42,4 +42,14 @@ export async function saveBlob(blob, filename, type) {
 export async function shareText(text, title) {
   if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in WhatsApp or SMS.'); } catch (e) { toast('Could not copy'); }
+}
+
+// The built-in PDF fonts only know basic Latin letters: swap fancy characters for plain ones.
+export function plainPdf(P) {
+  const map = { '→': '->', '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '×': 'x', '…': '...', '✓': 'OK', '−': '-' };
+  const fix = s => String(s).replace(/[→—–‘’“”×…✓−]/g, c => map[c]).replace(/[^\x00-\xff]/g, '');
+  const t0 = P.text.bind(P), sp = P.splitTextToSize.bind(P);
+  P.text = (s, ...a) => t0(Array.isArray(s) ? s.map(fix) : fix(s), ...a);
+  P.splitTextToSize = (s, ...a) => sp(fix(s), ...a);
+  return P;
 }
