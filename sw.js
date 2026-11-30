@@ -1,0 +1,17 @@
+// Keeps the app working without internet. Data goes to Supabase directly (never cached here).
+const VERSION = 'cgpos2-v1';
+const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.json', 'vendor/supabase.js', 'vendor/jspdf.umd.min.js',
+  'img/logo.jpg', 'img/icon-192.png', 'img/icon-512.png',
+  'js/app.js', 'js/config.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/sync.js', 'js/model.js', 'js/seed.js', 'js/ui.js', 'js/print.js',
+  'js/views/setup.js', 'js/views/login.js', 'js/views/tables.js', 'js/views/order.js', 'js/views/pay.js', 'js/views/orders.js', 'js/views/kitchen.js', 'js/views/settings.js'];
+
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.hostname.endsWith('supabase.co')) return;
+  if (u.origin !== location.origin && !u.hostname.includes('fonts.g')) return;
+  // network first (so updates arrive quickly), cache when offline
+  e.respondWith(fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(VERSION).then(x => x.put(r, c)); } return res; })
+    .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('index.html'))));
+});

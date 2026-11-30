@@ -1,0 +1,117 @@
+// Capital Grill POS: app start, the main frame (top bar + navigation) and screen routing.
+import * as S from './store.js';
+import * as Y from './sync.js';
+import * as M from './model.js';
+import { $, esc, icon, toast } from './util.js';
+import { A, acts, wire, setRender, render, modalOpen, closeModal } from './ui.js';
+import { needsSetup, vSetup } from './views/setup.js';
+import { vLogin } from './views/login.js';
+import { vTables } from './views/tables.js';
+import { vOrder } from './views/order.js';
+import { vOrders } from './views/orders.js';
+import { vKitchen } from './views/kitchen.js';
+import { vSettings } from './views/settings.js';
+
+const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
+let started = false, lastUse = Date.now();
+
+const NAV = [
+  ['tables', 'Tables', 'tables', u => !['kitchen', 'bar'].includes(u.role)],
+  ['orders', 'Bills', 'orders', u => !['kitchen', 'bar'].includes(u.role)],
+  ['kitchen', 'Kitchen', 'kitchen', () => true],
+  ['settings', 'Settings', 'settings', u => M.isMgr(u)],
+];
+
+function syncPill() {
+  const st = Y.status, n = S.pendingCount();
+  const cls = !st.online ? 'off' : st.error ? 'err' : '';
+  const txt = !st.online ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : st.error ? 'Sync problem' : st.syncing ? 'Syncing…' : n ? n + ' uploading' : 'Up to date';
+  return `<button class="sync ${cls}" data-act="sh_sync" title="${esc(st.error || txt)}"><i></i><span>${txt}</span></button>`;
+}
+
+function shell(body) {
+  const u = A.user, open = S.all('orders', o => o.status === 'open').length;
+  const newK = S.all('kitchen_tickets', k => k.status === 'new' && (u.role === 'kitchen' ? k.station === 'kitchen' : u.role === 'bar' ? k.station === 'bar' : true)).length;
+  const badge = { orders: open, kitchen: newK };
+  return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
+    <div id="syncpill">${syncPill()}</div>
+    <div class="who"><span class="av">${esc(u.name.slice(0, 1).toUpperCase())}</span><span class="nm">${esc(u.name)}</span></div>
+    <button class="btn" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
+    <button class="btn" data-act="sh_out" title="End your shift">Clock out</button></header>
+    <nav class="nav">${NAV.filter(n => n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${l}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
+    <main class="main" id="main">${body}</main></div>`;
+}
+
+function screen() {
+  if (needsSetup()) return vSetup();
+  if (!A.user) return vLogin();
+  const u = A.user;
+  if (['kitchen', 'bar'].includes(u.role) && A.view !== 'kitchen') A.view = 'kitchen';
+  if (A.view === 'settings' && !M.isMgr(u)) A.view = 'tables';
+  if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings }[A.view] || vTables;
+  return shell(v());
+}
+
+function draw() {
+  if (S.meta.account && !started) { started = true; Y.start(); }
+  const main = $('#main'), y = main ? main.scrollTop : 0, view = A.view;
+  // keep what someone is typing (search boxes, notes)
+  const f = document.activeElement, fid = f && f.id && $('#app').contains(f) ? f.id : null, sel = fid && f.selectionStart;
+  try { $('#app').innerHTML = screen(); }
+  catch (e) { console.error(e); $('#app').innerHTML = `<div class="login"><h1>Something went wrong</h1><p class="sub">${esc(e.message)}</p><button class="btn pri" onclick="location.reload()">Reload</button></div>`; }
+  const m2 = $('#main'); if (m2 && view === lastView) m2.scrollTop = y; lastView = view;
+  if (fid) { const n = document.getElementById(fid); if (n) { n.focus(); try { n.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+let lastView = '';
+
+// Data changed (here, from another device, or the sync status): redraw without
+// interrupting someone who is typing.
+const later = (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => { if (!busyTyping()) draw(); else later(); }, 250); }; })();
+const busyTyping = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && !modalOpen() && $('#app').contains(a) && a.id !== 'od-q'; };
+S.on(t => {
+  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); if (t === 'sync') return; }
+  if (modalOpen()) return;      // payment and edit windows refresh themselves
+  later();
+});
+
+acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; render(); };
+acts.sh_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
+acts.sh_lock = () => lock();
+acts.sh_out = async () => {
+  const { ask } = await import('./ui.js');
+  if (!(await ask('Clock out?', esc(A.user.name) + ', this ends your shift.', 'Clock out'))) return;
+  M.clockOut(A.user); toast(A.user.name + ' clocked out. Goodbye!'); lock();
+};
+function lock() {
+  if (A.user) M.log('Locked the screen');
+  A.user = null; S.ctx.actor = ''; A.view = 'tables'; A.orderId = null;
+  try { localStorage.removeItem('cgpos-user'); } catch (e) {}
+  if (modalOpen()) closeModal();
+  render();
+}
+
+// auto-lock
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { lastUse = Date.now(); try { if (A.user) localStorage.setItem('cgpos-user', JSON.stringify({ id: A.user.id, at: lastUse })); } catch (x) {} }, true);
+setInterval(() => { if (A.user && !['kitchen', 'bar'].includes(A.user.role) && Date.now() - lastUse > LOCK_MIN * 60000) lock(); }, 30000);
+// keep "15 min ago" and late tables fresh
+setInterval(() => { if (A.user && !modalOpen() && !busyTyping()) draw(); }, 60000);
+
+async function boot() {
+  try {
+    await S.load();
+    wire();
+    setRender(draw);
+    try {
+      const s = JSON.parse(localStorage.getItem('cgpos-user') || 'null');
+      const st = s && S.get('staff', s.id);
+      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = ['kitchen', 'bar'].includes(st.role) ? 'kitchen' : 'tables'; }
+    } catch (e) {}
+    draw();
+  } catch (e) {
+    console.error(e);
+    $('#app').innerHTML = `<div class="login"><h1>Could not start</h1><p class="sub">${esc(e.message || e)}</p><p class="sub">Private browsing can block storage. Open the app in a normal browser window.</p></div>`;
+  }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+boot();

@@ -1,0 +1,163 @@
+// Settings for owners and managers: business, exchange rate, staff, tables, menu, this device.
+import * as S from '../store.js';
+import * as M from '../model.js';
+import * as Y from '../sync.js';
+import { $, esc, money, toast, dtm } from '../util.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
+
+let tab = 'business';
+const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['device', 'Device & sync']];
+
+export function vSettings() {
+  return `<div class="page-h"><h1>Settings</h1></div>
+    <div class="chips" style="margin-bottom:16px">${TABS.map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
+    ${({ business, staff, tables, menu, device })[tab]()}`;
+}
+acts.st_tab = el => { tab = el.dataset.v; render(); };
+
+// ---------- business ----------
+function business() {
+  const s = M.settings(), owner = (S.meta.account || {}).role === 'owner';
+  return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
+    <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
+    <div class="card" style="max-width:720px"><h2>Business details</h2>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
+    <div class="grid2" style="margin-top:12px">
+    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer]]
+      .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
+    ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>`;
+}
+acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
+acts.st_biz = async () => {
+  const g = k => $('#bs-' + k).value.trim();
+  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer') };
+  try { await Y.saveBusinessSettings(s); M.log('Changed business settings'); toast('Saved'); render(); }
+  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
+};
+
+// ---------- staff ----------
+function staff() {
+  const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="page-h"><h2>Staff</h2><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div>
+    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}"><div class="grow"><b>${esc(s.name)}</b> <span class="tag">${M.ROLES[s.role]}</span>${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
+    <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
+}
+acts.sf_edit = el => {
+  const s = el.dataset.id ? S.get('staff', el.dataset.id) : null, meOwner = A.user.role === 'owner';
+  const roles = Object.entries(M.ROLES).filter(([k]) => k !== 'owner' || meOwner || (s && s.role === 'owner'));
+  openModal(`${mhead(s ? 'Edit ' + esc(s.name) : 'Add staff')}
+    <div class="grid2"><label class="f">Name<input id="sf-name" value="${esc(s ? s.name : '')}" autofocus></label>
+    <label class="f">Role<select id="sf-role">${roles.map(([k, l]) => `<option value="${k}" ${(s ? s.role : 'server') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="f">${s ? 'New PIN (leave empty to keep)' : 'PIN (4 to 6 numbers)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
+    <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
+    <label class="f">Phone<input id="sf-phone" type="tel" value="${esc(s ? s.phone || '' : '')}"></label>
+    <label class="f">Status<select id="sf-active"><option value="1">Working here</option><option value="0" ${s && s.active === false ? 'selected' : ''}>Left / switched off</option></select></label></div>
+    <button class="btn pri block" data-act="sf_save" data-id="${s ? s.id : ''}">Save</button>`);
+};
+acts.sf_save = async el => {
+  const s = el.dataset.id ? S.get('staff', el.dataset.id) : null;
+  const name = $('#sf-name').value.trim(), role = $('#sf-role').value, pin = $('#sf-pin').value.trim(), active = $('#sf-active').value === '1';
+  if (!name) return toast('Enter the name');
+  if ((!s || pin) && !/^\d{4,6}$/.test(pin)) return toast('The PIN must be 4 to 6 numbers');
+  if (s && s.role === 'owner' && A.user.role !== 'owner') return toast('Only the owner can change the owner');
+  const mgrs = S.all('staff', x => M.isMgr(x) && x.active !== false && (!s || x.id !== s.id));
+  if (s && M.isMgr(s) && (!['owner', 'manager'].includes(role) || !active) && !mgrs.length) return toast('Keep at least one owner or manager');
+  if (pin) for (const x of S.all('staff')) if ((!s || x.id !== s.id) && await M.checkPin(x, pin)) return toast('Choose a different PIN');
+  const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null }, pin ? await M.makePin(pin) : {});
+  S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ')');
+  closeModal(); toast('Saved ' + name); render();
+};
+
+// ---------- tables ----------
+function tables() {
+  const list = S.all('floor_tables').sort((a, b) => (a.area + a.name).localeCompare(b.area + b.name, undefined, { numeric: true }));
+  const areas = [...new Set([...M.PLACES, ...list.map(t => t.area)])];
+  return `<div class="page-h"><h2>Tables</h2><button class="btn pri" data-act="tt_edit" data-id="">+ Add table</button></div>
+    ${areas.filter(a => list.some(t => t.area === a)).map(a => `<div class="area-h"><h3>${esc(a)}</h3></div><div class="tgrid">${list.filter(t => t.area === a).map(t => `<button class="tbl" data-act="tt_edit" data-id="${t.id}"><b>${esc(t.name)}</b><span class="meta">${t.seats} seats · edit</span></button>`).join('')}</div>`).join('')}`;
+}
+acts.tt_edit = el => {
+  const t = el.dataset.id ? S.get('floor_tables', el.dataset.id) : null;
+  openModal(`${mhead(t ? 'Edit ' + esc(t.name) : 'Add table')}
+    <div class="grid2"><label class="f">Table name<input id="tt-name" value="${esc(t ? t.name : '')}" placeholder="T9, VIP 1, Pool side…" autofocus></label>
+    <label class="f">Area<select id="tt-area">${M.PLACES.map(p => `<option ${(t ? t.area : 'Restaurant') === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+    <label class="f">Seats<input id="tt-seats" type="number" min="1" value="${t ? t.seats : 4}"></label></div>
+    <div class="row"><button class="btn pri" data-act="tt_save" data-id="${t ? t.id : ''}">Save</button>${t ? `<button class="btn danger" data-act="tt_del" data-id="${t.id}">Remove</button>` : ''}</div>`);
+};
+acts.tt_save = el => {
+  const t = el.dataset.id ? S.get('floor_tables', el.dataset.id) : null, name = $('#tt-name').value.trim();
+  if (!name) return toast('Enter the table name');
+  S.save('floor_tables', Object.assign(t || { x: 0, y: 0, w: 10, h: 10, shape: 'square' }, { name, area: $('#tt-area').value, seats: parseInt($('#tt-seats').value) || 4 }));
+  closeModal(); render();
+};
+acts.tt_del = async el => {
+  const t = S.get('floor_tables', el.dataset.id);
+  if (S.all('orders', o => o.status === 'open' && o.table_id === t.id).length) return toast('This table has an open bill');
+  if (!(await ask('Remove ' + esc(t.name) + '?', 'The table will be removed from the floor.', 'Remove', true))) return;
+  S.remove('floor_tables', t); render();
+};
+
+// ---------- menu ----------
+let mArea = 'Food';
+function menu() {
+  const cats = S.all('categories', c => c.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const items = S.all('menu_items', m => m.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  return `<div class="page-h"><div class="chips">${M.AREAS.map(a => `<button class="chip${mArea === a ? ' on' : ''}" data-act="mn_area" data-v="${a}">${a}</button>`).join('')}</div>
+    <div class="row" style="flex:none"><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
+    ${cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
+      <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
+    ${items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
+}
+acts.mn_area = el => { mArea = el.dataset.v; render(); };
+acts.mn_cat = el => {
+  const c = el.dataset.id ? S.get('categories', el.dataset.id) : null;
+  openModal(`${mhead(c ? 'Rename category' : 'New category')}<label class="f">Name<input id="mc-name" value="${esc(c ? c.name : '')}" autofocus data-enter="mn_catsave" data-id="${c ? c.id : ''}"></label><button class="btn pri block" data-act="mn_catsave" data-id="${c ? c.id : ''}">Save</button>`);
+};
+acts.mn_catsave = el => {
+  const c = el.dataset.id ? S.get('categories', el.dataset.id) : null, name = $('#mc-name').value.trim(); if (!name) return;
+  S.save('categories', Object.assign(c || { area: mArea, sort: S.all('categories').length }, { name })); closeModal(); render();
+};
+acts.mn_edit = el => {
+  const m = el.dataset.id ? S.get('menu_items', el.dataset.id) : null;
+  const cats = S.all('categories').sort((a, b) => (a.area + a.sort).localeCompare(b.area + b.sort));
+  openModal(`${mhead(m ? 'Edit item' : 'New item')}
+    <div class="grid2"><label class="f">Name<input id="mi-name" value="${esc(m ? m.name : '')}" autofocus></label>
+    <label class="f">Category<select id="mi-cat">${cats.map(c => `<option value="${c.id}" ${(m ? m.category_id : '') === c.id ? 'selected' : ''}>${esc(c.area)} · ${esc(c.name)}</option>`).join('')}</select></label>
+    <label class="f">Price<input id="mi-price" type="number" inputmode="decimal" min="0" step="0.01" value="${m ? m.price : ''}"></label>
+    <label class="f">Currency<select id="mi-cur"><option value="USD">US$</option><option value="LRD" ${m && m.currency === 'LRD' ? 'selected' : ''}>L$</option></select></label>
+    <label class="f">Send to<select id="mi-st"><option value="kitchen">Kitchen</option><option value="bar" ${m && m.station === 'bar' ? 'selected' : ''}>Bar</option><option value="none" ${m && m.station === 'none' ? 'selected' : ''}>Nowhere (rooms, services)</option></select></label>
+    <label class="f">Show on the menu<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label></div>
+    <button class="btn pri block" data-act="mn_save" data-id="${m ? m.id : ''}">Save</button>`);
+};
+acts.mn_save = el => {
+  const m = el.dataset.id ? S.get('menu_items', el.dataset.id) : null, name = $('#mi-name').value.trim(), price = parseFloat($('#mi-price').value);
+  if (!name || isNaN(price) || price < 0) return toast('Enter the name and price');
+  const cat = S.get('categories', $('#mi-cat').value);
+  const old = m ? money(m.price, m.currency) : '';
+  const row = S.save('menu_items', Object.assign(m || { sort: S.all('menu_items').length, options: [] }, { name, price, currency: $('#mi-cur').value, category_id: cat ? cat.id : null, area: cat ? cat.area : mArea, station: $('#mi-st').value, active: $('#mi-act').value === '1' }));
+  M.log(m ? 'Changed a menu item' : 'Added a menu item', name + ' · ' + (old && old !== money(row.price, row.currency) ? old + ' → ' : '') + money(row.price, row.currency));
+  closeModal(); render();
+};
+
+// ---------- device & sync ----------
+function device() {
+  const d = S.meta.device || {}, acc = S.meta.account || {}, st = Y.status, errs = S.meta.syncErrors || [];
+  return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
+    <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
+    <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
+    ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
+    <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
+    ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
+      <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
+      <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="info.capitalgrilloffice+devices@gmail.com"></label></div>
+      <div class="row" style="margin-top:10px"><button class="btn go" data-act="dv_allow">Allow this login</button><button class="btn danger" data-act="dv_block">Block this login</button></div></div>` : ''}
+    <div class="card" style="max-width:720px"><h2>Devices</h2><div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span></div></div>`).join('')}</div>
+    ${errs.length ? `<h3 style="margin-top:14px">Upload problems</h3><p class="mut small">${errs.slice(-5).map(e => esc(dtm(e.at) + ' · ' + e.table + ' · ' + e.msg)).join('<br>')}</p>` : ''}</div>`;
+}
+acts.dv_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
+acts.dv_allow = async () => { try { await Y.rpc('add_device_account', { device_email: $('#dv-email').value.trim() }); toast('Allowed. Staff devices can now sign in with it.'); } catch (e) { toast(e.message); } };
+acts.dv_block = async () => { if (!(await ask('Block this login?', 'Every device signed in with it stops syncing straight away.', 'Block', true))) return; try { await Y.rpc('remove_device_account', { device_email: $('#dv-email').value.trim() }); toast('Blocked'); } catch (e) { toast(e.message); } };
+acts.dv_signout = async () => {
+  if (S.pendingCount()) return toast('Some changes have not uploaded yet. Connect to the internet and sync first.');
+  if (!(await ask('Sign this device out?', 'The data is removed from this device (it stays safe online). You will need the login email and password to use it again.', 'Sign out', true))) return;
+  await Y.signOut(); await S.wipe(); try { localStorage.removeItem('cgpos-user'); } catch (e) {}
+  location.reload();
+};
