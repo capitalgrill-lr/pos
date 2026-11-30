@@ -20,7 +20,7 @@ const dueAt = (from, mode, qty) => new Date(new Date(from).getTime() + qty * (mo
 
 export function vRooms() {
   const rooms = S.all('rooms', r => r.active !== false).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const stays = rooms.map(activeStay).filter(Boolean);
+  const stays = rooms.map(r => activeStay(r.id)).filter(Boolean);
   const card = r => {
     const s = activeStay(r.id);
     if (!s) return `<button class="tbl" data-act="rm_in" data-id="${r.id}"><b>${esc(r.name)}</b><span class="meta">${esc(ROOM_TYPES[r.type] || r.type)} · free</span></button>`;

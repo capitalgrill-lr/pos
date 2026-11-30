@@ -6,6 +6,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } f
 import { openPay, showReceipt } from './pay.js';
 import { printText, shareText } from '../print.js';
 import { billToInvoice } from './docs.js';
+import { custLabel, custDatalist, fromLabel } from './customers.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -165,6 +166,7 @@ acts.od_more = () => {
     <div class="grid2"><label class="f">Name on the bill<input id="om-label" value="${esc(o.table_label || '')}"></label>
     <label class="f">Server<select id="om-server"><option value="">—</option>${servers.map(s => `<option value="${s.id}" ${o.server_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
     <label class="f">Guests<input id="om-guests" type="number" inputmode="numeric" min="0" value="${esc(o.guests ?? '')}"></label>
+    <label class="f">Customer (for points and history)<input id="om-cust" list="om-custs" value="${esc(o.customer_id && S.get('customers', o.customer_id) ? custLabel(S.get('customers', o.customer_id)) : '')}" placeholder="Type name or phone">${custDatalist('om-custs')}</label>
     <label class="f">Move to table<select id="om-table"><option value="">Keep where it is</option>${tables.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.area)})</option>`).join('')}</select></label></div>
     <button class="btn pri block" data-act="om_save">Save</button><div class="sep"></div>
     <div class="row"><button class="btn" data-act="om_disc">Discount${o.discount_pct ? ' (' + o.discount_pct + '%)' : ''}</button><button class="btn danger" data-act="om_void">Cancel this bill</button></div>
@@ -177,6 +179,7 @@ acts.om_save = () => {
   o.server_id = sv ? sv.id : null; o.server_name = sv ? sv.name : '';
   o.guests = $('#om-guests').value ? Number($('#om-guests').value) : null;
   o.table_label = $('#om-label').value.trim() || o.table_label;
+  { const c = fromLabel($('#om-cust').value); o.customer_id = c ? c.id : null; }
   if (tid) {
     const busy = S.all('orders', x => x.status === 'open' && x.table_id === tid && x.id !== o.id)[0];
     if (busy) { toast('That table already has an open bill'); return; }

@@ -4,14 +4,15 @@ import * as M from '../model.js';
 import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
+import { importPanel } from './importer.js';
 
 let tab = 'business';
-const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['device', 'Device & sync']];
+const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['device', 'Device & sync'], ['import', 'Old data']];
 
 export function vSettings() {
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS.map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${({ business, staff, tables, menu, device })[tab]()}`;
+    ${({ business, staff, tables, menu, device, import: importPanel })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
 
@@ -79,13 +80,14 @@ acts.tt_edit = el => {
   openModal(`${mhead(t ? 'Edit ' + esc(t.name) : 'Add table')}
     <div class="grid2"><label class="f">Table name<input id="tt-name" value="${esc(t ? t.name : '')}" placeholder="T9, VIP 1, Pool side…" autofocus></label>
     <label class="f">Area<select id="tt-area">${M.PLACES.map(p => `<option ${(t ? t.area : 'Restaurant') === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-    <label class="f">Seats<input id="tt-seats" type="number" min="1" value="${t ? t.seats : 4}"></label></div>
+    <label class="f">Seats<input id="tt-seats" type="number" min="1" value="${t ? t.seats : 4}"></label>
+    <label class="f">Shape on the floor map<select id="tt-shape"><option value="square">Square</option><option value="round" ${t && t.shape === 'round' ? 'selected' : ''}>Round</option></select></label></div>
     <div class="row"><button class="btn pri" data-act="tt_save" data-id="${t ? t.id : ''}">Save</button>${t ? `<button class="btn danger" data-act="tt_del" data-id="${t.id}">Remove</button>` : ''}</div>`);
 };
 acts.tt_save = el => {
   const t = el.dataset.id ? S.get('floor_tables', el.dataset.id) : null, name = $('#tt-name').value.trim();
   if (!name) return toast('Enter the table name');
-  S.save('floor_tables', Object.assign(t || { x: 0, y: 0, w: 10, h: 10, shape: 'square' }, { name, area: $('#tt-area').value, seats: parseInt($('#tt-seats').value) || 4 }));
+  S.save('floor_tables', Object.assign(t || { x: 0, y: 0, w: 10, h: 10, shape: 'square' }, { name, area: $('#tt-area').value, seats: parseInt($('#tt-seats').value) || 4, shape: $('#tt-shape').value }));
   closeModal(); render();
 };
 acts.tt_del = async el => {

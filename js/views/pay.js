@@ -4,6 +4,8 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
 import { printText, receiptPdf, shareText } from '../print.js';
+import { stockForOrder } from './stock.js';
+import { addPoints } from './customers.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -76,6 +78,7 @@ function finish() {
   for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number });
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
+  stockForOrder(o, -1); addPoints(o, 1);
   M.log('Took payment', `${o.number} · ${o.table_label || ''} · ${P.list.map(p => p.method + ' ' + money(p.amount, p.currency)).join(' + ')}`);
   P = null; A.view = 'tables'; A.orderId = null; render();
   showReceipt(o.id, true);
@@ -99,6 +102,7 @@ export function showReceipt(orderId, fresh = false) {
   acts.rc_void = async () => {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);
+    stockForOrder(o, 1); addPoints(o, -1);
     for (const p of pays) if (!p.void) { p.void = true; p.void_reason = ok.reason; S.save('payments', p); }
     M.log('Voided a sale', `${o.number} · ${usd(o.total_usd)} · ${ok.reason} · approved by ${ok.by}`);
     closeModal(); toast('Sale ' + o.number + ' voided'); render();

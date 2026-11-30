@@ -5,6 +5,7 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, uuid } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } from '../ui.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
+import { findOrCreate } from './customers.js';
 
 const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
 const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
@@ -127,6 +128,7 @@ acts.dc_save = () => {
   if (!D.lines.length) { D.lines.push({ desc: '', qty: 1, price: 0 }); toast('Add at least one item'); return; }
   const isNew = !D.id;
   if (isNew) D.number = M.nextNumber(PREFIX[D.type]);
+  { const c = findOrCreate(D.customer); D.customer_id = c ? c.id : null; }
   for (const k of ['discount_pct', 'service_pct', 'tax_pct', 'deposit_pct']) D[k] = Number(D[k]) || 0;
   const row = S.save('documents', isNew ? { ...D, id: undefined } : Object.assign(S.get('documents', D.id), D));
   M.log(isNew ? 'Created a ' + TYPES[D.type].toLowerCase() : 'Changed a ' + TYPES[D.type].toLowerCase(), row.number + ' · ' + (row.customer.name || row.customer.org) + ' · ' + fmt(docTotals(row).total, row.currency));
@@ -217,6 +219,7 @@ acts.dc_oldgo = () => {
   if (paid > a) return toast('Paid is more than the total');
   const d = S.save('documents', { ...blank('invoice'), id: undefined, number: $('#oi-no').value.trim() || M.nextNumber('OLD'), doc_date: $('#oi-d').value || todayIso(), due_date: null, currency: cur, tax_pct: 0,
     customer: { name, org, phone: $('#oi-p').value.trim() }, lines: [{ desc: $('#oi-w').value.trim() || 'Balance brought forward', qty: 1, price: a }], terms: '', status: paid >= a ? 'Paid' : 'Unpaid', old: true });
+  { const cu = findOrCreate(d.customer); if (cu) { d.customer_id = cu.id; S.save('documents', d); } }
   if (paid > 0) S.save('payments', { document_id: d.id, method: 'Paid before system', currency: cur, amount: paid, rate: M.rate(), received_by: A.user.name, received_at: new Date(d.doc_date).toISOString(), receipt_no: d.number, old: true });
   M.log('Added an old invoice', d.number + ' · ' + (name || org) + ' · ' + fmt(a, cur));
   tab = 'invoice'; closeModal(); render(); view(d.id);
@@ -239,6 +242,7 @@ acts.bi_go = async el => {
   const d = S.save('documents', { ...blank('invoice'), id: undefined, number: M.nextNumber('INV'), currency: 'USD', due_date: due, customer: { name, org, phone },
     lines: lines.map(l => ({ desc: l.name, qty: Number(l.qty), price: l.currency === 'LRD' ? r2(l.price / r) : Number(l.price) })),
     discount_pct: o.discount_pct, service_pct: o.service_pct, tax_pct: o.tax_pct, status: 'Unpaid', from_number: o.number, from_order_id: o.id, notes: 'From bill ' + o.number + (o.table_label ? ' (' + o.table_label + ')' : '') });
+  { const cu = findOrCreate(d.customer); if (cu) { d.customer_id = cu.id; S.save('documents', d); o.customer_id = cu.id; } }
   o.status = 'invoiced'; o.closed_at = nowIso(); S.save('orders', o);
   M.log('Moved a bill to an invoice', `${o.number} → ${d.number} · ${name || org} · approved by ${ok.by}`);
   A.view = 'docs'; A.orderId = null; tab = 'invoice'; closeModal(); render(); view(d.id);

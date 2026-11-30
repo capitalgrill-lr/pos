@@ -1,9 +1,9 @@
 // Keeps the app working without internet. Data goes to Supabase directly (never cached here).
-const VERSION = 'cgpos2-v2';
+const VERSION = 'cgpos2-v3';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.json', 'vendor/supabase.js', 'vendor/jspdf.umd.min.js',
   'img/logo.jpg', 'img/icon-192.png', 'img/icon-512.png',
   'js/app.js', 'js/config.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/sync.js', 'js/model.js', 'js/seed.js', 'js/ui.js', 'js/print.js',
-  'js/views/setup.js', 'js/views/login.js', 'js/views/tables.js', 'js/views/order.js', 'js/views/pay.js', 'js/views/orders.js', 'js/views/kitchen.js', 'js/views/settings.js', 'js/views/rooms.js', 'js/views/docs.js', 'js/views/money.js', 'js/views/dash.js'];
+  'js/views/setup.js', 'js/views/login.js', 'js/views/tables.js', 'js/views/order.js', 'js/views/pay.js', 'js/views/orders.js', 'js/views/kitchen.js', 'js/views/settings.js', 'js/views/rooms.js', 'js/views/docs.js', 'js/views/money.js', 'js/views/dash.js', 'js/views/stock.js', 'js/views/customers.js', 'js/views/importer.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
