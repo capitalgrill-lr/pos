@@ -6,6 +6,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } f
 import { openPay, showReceipt, phoneFor } from './pay.js';
 import { printText, receiptPdf } from '../print.js';
 import { sendMenu } from '../send.js';
+import { receiptA4 } from '../pdfkit.js';
 import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
 
@@ -156,7 +157,7 @@ acts.od_bill = () => {
     <div class="row" style="margin-top:12px"><button class="btn" data-act="od_billprint">🖨 Print</button><button class="btn go" data-act="od_billshare">💬 WhatsApp / PDF</button></div>`);
   acts.od_billprint = () => printText(txt);
   acts.od_billshare = () => sendMenu({ title: 'Bill ' + o.number, phone: phoneFor(o), print: () => printText(txt),
-    message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptPdf(txt, 'Bill ' + o.number + '.pdf') });
+    message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(o, { bill: true }), makePdfSlip: () => receiptPdf(txt, 'Bill ' + o.number + '.pdf') });
 };
 
 acts.od_pay = () => { const o = order(); if (o) { A.sheet = false; openPay(o.id); } };

@@ -20,12 +20,13 @@ let job = null;
  *         phone, phoneLabel }
  */
 export function sendMenu(opts) {
-  job = opts;
+  job = opts; job.size = job.size || 'a4';
   const canShareFiles = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }));
   openModal(`${mhead(esc(opts.title))}
     <label class="f">${esc(opts.phoneLabel || "Customer's WhatsApp number")}<input id="sd-ph" type="tel" inputmode="tel" value="${esc(opts.phone || '')}" placeholder="0777 123 456 (leave empty to choose in WhatsApp)"></label>
     <div class="grid2" style="gap:10px">
       <button class="btn go lg" data-act="sd_wa">💬 WhatsApp message</button>
+      ${opts.makePdfSlip ? `<div class="chips" style="grid-column:1/-1"><span class="mut small" style="align-self:center">PDF style:</span><button class="chip${job.size !== 'slip' ? ' on' : ''}" data-act="sd_size" data-v="a4">A4 page with letterhead</button><button class="chip${job.size === 'slip' ? ' on' : ''}" data-act="sd_size" data-v="slip">Small till slip</button></div>` : ''}
       ${opts.makePdf ? `<button class="btn go lg" data-act="sd_wapdf">📄 Send PDF${canShareFiles ? ' (WhatsApp…)' : ''}</button>` : '<span></span>'}
       ${opts.makePdf ? '<button class="btn" data-act="sd_save">⬇ Save as PDF</button>' : '<span></span>'}
       <button class="btn" data-act="sd_print">🖨 Print</button></div>
@@ -34,10 +35,11 @@ export function sendMenu(opts) {
 const phone = () => waNumber(($('#sd-ph') || {}).value);
 const waUrl = text => `https://wa.me/${phone()}?text=${encodeURIComponent(text)}`;
 async function makeFile() {
-  const r = await capturePdf(job.makePdf);
+  const r = await capturePdf(job.size === 'slip' && job.makePdfSlip ? job.makePdfSlip : job.makePdf);
   if (!r) throw new Error('Could not make the PDF');
   return new File([r.blob], r.filename, { type: 'application/pdf' });
 }
+acts.sd_size = el => { const ph = ($('#sd-ph') || {}).value; job.size = el.dataset.v; job.phone = ph; sendMenu(job); };
 acts.sd_wa = () => { window.open(waUrl(job.message), '_blank'); M.log('Sent by WhatsApp', job.title); };
 acts.sd_wapdf = async () => {
   try {

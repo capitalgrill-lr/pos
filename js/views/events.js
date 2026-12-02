@@ -8,6 +8,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } f
 import { docTotals, newDoc, setTab } from './docs.js';
 import { findOrCreate } from './customers.js';
 import { sendMenu } from '../send.js';
+import * as K from '../pdfkit.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 
 export const STATUSES = ['Enquiry', 'Quoted', 'Booked', 'Preparing', 'Done', 'Cancelled'];
@@ -217,22 +218,17 @@ acts.ev_sheet = el => {
   sendMenu({ title: 'Event sheet · ' + e.name, phone: '', phoneLabel: 'WhatsApp number (staff member or group admin)', message: sheetText(e), makePdf: () => sheetPdf(e) });
 };
 async function sheetPdf(e) {
-  await loadPdf();
-  const b = M.brand('bailey'), P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = 16, R = 194, c = e.client || {};
-  const logo = await logoData(b.logo); if (logo) try { P.addImage(logo, 'JPEG', L, 10, 43, 25); } catch (x) {}
-  P.setFont('helvetica', 'bold'); P.setFontSize(18); P.setTextColor(184, 146, 42); P.text('EVENT SHEET', R, 18, { align: 'right' });
-  P.setTextColor(20); P.setFontSize(15); P.text(e.name, R, 26, { align: 'right' });
-  let y = 44; P.setDrawColor(184, 146, 42); P.setLineWidth(0.6); P.line(L, y - 5, R, y - 5);
-  const row = (k, v) => { if (!v) return; P.setFont('helvetica', 'bold'); P.setFontSize(10); P.text(k, L, y); P.setFont('helvetica', 'normal'); const t = P.splitTextToSize(String(v), R - L - 35); P.text(t, L + 35, y); y += t.length * 5 + 2; };
-  row('Date', e.date ? new Date(e.date + 'T12:00:00').toDateString() : 'Not set'); row('Time', e.start_time ? e.start_time + (e.end_time ? ' - ' + e.end_time : '') : '');
-  row('Venue', e.venue); row('Guests', e.guests); row('Client', [c.name, c.org, c.phone].filter(Boolean).join(' · ')); row('Status', e.status);
-  const block = (title, lines) => { if (!lines.length) return; if (y > 250) { P.addPage(); y = 20; } y += 3; P.setFillColor(17, 20, 32); P.rect(L, y - 5, R - L, 7, 'F'); P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(10); P.text(title, L + 2, y); P.setTextColor(20); P.setFont('helvetica', 'normal'); y += 7;
-    for (const l of lines) { const t = P.splitTextToSize(l, R - L - 4); if (y + t.length * 5 > 285) { P.addPage(); y = 20; } P.text(t, L + 2, y); y += t.length * 5 + 1; } };
-  block('MENU', (e.menu || '').split('\n').filter(Boolean));
-  block('TEAM', (e.staff || []).map(x => `${x.name}${x.job ? '  -  ' + x.job : ''}${x.phone ? '   (' + x.phone + ')' : ''}`));
-  block('CHECKLIST', (e.tasks || []).map(t => (t.done ? '[x] ' : '[  ] ') + t.text));
-  block('NOTES', (e.notes || '').split('\n').filter(Boolean));
-  P.setFontSize(8); P.setTextColor(140); P.text('Bailey Caters · Great Food · Good People · a ' + M.bizName() + ' business', 105, 290, { align: 'center' });
+  const c = e.client || {};
+  const P = await K.newDoc('bailey', 'Event sheet', [['Event date', e.date || 'not set'], ['Time', e.start_time ? e.start_time + (e.end_time ? ' – ' + e.end_time : '') : '—'], ['Guests', e.guests || '—'], ['Status', e.status]], { subtitle: e.name });
+  K.table(P, [{ h: 'Detail', w: 40 }, { h: '', w: 140 }], [['Venue', e.venue || '—'], ['Client', [c.name, c.org].filter(Boolean).join(' · ') || '—'], ['Client phone', c.phone || '—']]);
+  K.heading(P, 'Menu'); if (e.menu) K.table(P, [{ h: '#', w: 10, a: 'center' }, { h: 'Dish', w: 170 }], e.menu.split('\n').filter(Boolean).map((x, i) => [i + 1, x])); else K.muted(P, 'Menu not set yet.');
+  K.heading(P, 'Team', (e.staff || []).length + ' people');
+  if ((e.staff || []).length) K.table(P, [{ h: 'Name', w: 60 }, { h: 'Job', w: 60 }, { h: 'Phone', w: 45 }, { h: 'Present', w: 15, a: 'center' }], e.staff.map(x => [x.name, x.job || '', x.phone || '', '[   ]']));
+  else K.muted(P, 'No staff added yet.');
+  K.heading(P, 'Checklist'); K.table(P, [{ h: 'Done', w: 14, a: 'center' }, { h: 'Task', w: 166 }], (e.tasks || []).map(t => [t.done ? 'YES' : '[   ]', t.text]));
+  if (e.notes) { K.heading(P, 'Notes'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(30); const n = P.splitTextToSize(e.notes, K.R - K.L - 6); P.text(n, K.L + 4, P.y); P.y += n.length * 4.6 + 4; }
+  K.signatures(P, ['Event supervisor', 'Client (event received)']);
+  K.finish(P, 'Bailey Caters · Great Food · Good People · a ' + M.bizName() + ' business');
   await saveBlob(P.output('blob'), `Event sheet ${e.date || ''} ${e.name}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
 }
 

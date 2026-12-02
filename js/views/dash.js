@@ -8,6 +8,7 @@ import { dayMoney } from './money.js';
 import { docTotals } from './docs.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { sendMenu } from '../send.js';
+import * as K from '../pdfkit.js';
 import { eventMoney } from './events.js';
 
 // Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
@@ -135,31 +136,78 @@ export function sendReport(D) {
   sendMenu({ title: 'Report ' + D[0] + (D.length > 1 ? ' to ' + D[D.length - 1] : ''), phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp number", message: msg, makePdf: () => reportPdf(D) });
 }
 export async function reportPdf(D) {
-  {
-    await loadPdf();
-    const s = summary(D), r = M.rate(), P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = 16, R = 194;
-    let y = 16;
-    const logo = await logoData(); if (logo) try { P.addImage(logo, 'JPEG', L, 10, 28, 20.5); } catch (e) {}
-    P.setFont('helvetica', 'bold'); P.setFontSize(16); P.text(M.bizName() + ' — Business report', 50, 18);
-    P.setFont('helvetica', 'normal'); P.setFontSize(10); P.setTextColor(90);
-    P.text(`${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''} · business day ends ${M.settings().dayEnd}:00 · rate L$${r} = $1`, 50, 24);
-    P.text('Printed ' + dtm(Date.now()) + (A.user ? ' by ' + A.user.name : ''), 50, 29); P.setTextColor(20);
-    y = 40;
-    const h = t => { if (y > 265) { P.addPage(); y = 18; } P.setFont('helvetica', 'bold'); P.setFontSize(12); P.text(t, L, y); y += 6; P.setFont('helvetica', 'normal'); P.setFontSize(10); };
-    const row = (a, b, c) => { if (y > 282) { P.addPage(); y = 18; } P.text(String(a).slice(0, 70), L + 2, y); if (b != null) P.text(String(b), 150, y, { align: 'right' }); if (c != null) P.text(String(c), R, y, { align: 'right' }); y += 5.2; };
-    h('Summary');
-    row('Sales (paid bills)', usd(s.sales), lrd(s.sales * r)); row('Number of bills', s.paid.length); row('Money received', usd(s.inU), lrd(s.inL));
-    { const st0 = M.settings(), ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && D.includes(dayKey(p.received_at, st0.dayEnd))).reduce((a, p) => a + Number(p.amount), 0); if (ptsU) row('Paid with loyalty points', usd(ptsU)); }
-    row('Expenses', usd(s.expU), lrd(s.expL)); row('Voided sales', s.voided.length, usd(s.voided.reduce((a, o) => a + Number(o.total_usd || 0), 0)));
-    y += 3; h('Received by method'); for (const [k, v] of Object.entries(s.methods)) row(k, v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : '');
-    y += 3; h('Sales by area'); for (const [k, v] of Object.entries(s.area)) row(k, usd(v));
-    y += 3; h('Cash count'); for (const m of s.money) { const c = m.count; row(m.pays.length || c ? (s.money.length > 1 ? 'Day ' : '') + (s.money.length > 1 ? D[s.money.indexOf(m)] : 'Should be in drawer') : '—', usd(m.expectU), lrd(m.expectL)); if (c && c.counted_usd != null) row('  Counted by ' + (c.counted_by || ''), usd(c.counted_usd), lrd(c.counted_lrd)); if (c && c.closed_at) row('  Day closed by ' + (c.closed_by || '') + ' at ' + tm(c.closed_at) + (c.note ? ' - ' + c.note : '')); }
-    y += 3; h('Expenses'); for (const m of s.money) for (const e of m.exp) row(`${e.day} ${e.description} (taken by ${e.taken_by || '-'})`, '', money(e.amount, e.currency));
-    y += 3; h('Best sellers'); for (const [k, v] of s.top) row(k, v.qty + 'x', usd(v.usd));
-    y += 3; h('Money taken by'); for (const [k, v] of Object.entries(s.byStaff)) row(k, usd(v));
-    y += 3; h('Attendance'); for (const a of s.att) { const l = lateMins(a); row(`${a.staff_name}${l ? ' (late ' + l + ' min)' : ''}`, dtm(a.clock_in), a.clock_out ? tm(a.clock_out) : 'still in'); }
-    const flagged = s.log.filter(l => /Void|Cancel|discount|Removed|Moved a bill/i.test(l.action));
-    if (flagged.length) { y += 3; h('Voids, cancellations and discounts'); for (const l of flagged) row(`${tm(l.at)} ${l.staff_name}: ${l.action} ${l.detail || ''}`); }
-    await saveBlob(P.output('blob'), `Capital Grill report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
-  }
+  const s = summary(D), r = M.rate(), st = M.settings(), one = D.length === 1;
+  const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const counts = s.money.map(m => m.count).filter(Boolean), closed = counts.filter(c => c.closed_at);
+  const period = one ? fmtDay(D[0]) : fmtDay(D[0]) + ' – ' + fmtDay(D[D.length - 1]);
+  const P = await K.newDoc('cg', one ? 'Daily business report' : 'Business report', [
+    ['Period', one ? D[0] : D[0] + ' to ' + D[D.length - 1]], ['Business day ends', st.dayEnd + ':00 next morning'], ['Exchange rate', 'L$' + r + ' = US$1'],
+    ['Status', one ? (closed.length ? 'Closed by ' + closed[0].closed_by + ' ' + tm(closed[0].closed_at) : 'Not closed yet') : closed.length + ' of ' + D.length + ' days closed'],
+    ['Printed', dtm(Date.now()) + (A.user ? ' · ' + A.user.name : '')]], { subtitle: period });
+  // ----- money at a glance -----
+  const exp = s.money.reduce((a, m) => ({ u: a.u + m.expectU, l: a.l + m.expectL }), { u: 0, l: 0 });
+  const cnt = counts.filter(c => c.counted_usd != null);
+  const diffU = cnt.length ? cnt.reduce((a, c) => a + Number(c.counted_usd || 0), 0) - s.money.filter(m => m.count && m.count.counted_usd != null).reduce((a, m) => a + m.expectU, 0) : null;
+  const diffL = cnt.length ? cnt.reduce((a, c) => a + Number(c.counted_lrd || 0), 0) - s.money.filter(m => m.count && m.count.counted_usd != null).reduce((a, m) => a + m.expectL, 0) : null;
+  const ok = diffU != null && Math.abs(diffU) < 0.01 && Math.abs(diffL) < 1;
+  const ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + Number(p.amount), 0);
+  const openB = S.all('orders', o => o.status === 'open'), ev = S.all('events', e => e.status !== 'Cancelled' && D.includes(e.date)).map(eventMoney);
+  K.tiles(P, [
+    { label: 'Sales', value: usd(s.sales), sub: `${s.paid.length} bill(s) · avg ${usd(s.paid.length ? s.sales / s.paid.length : 0)}` },
+    { label: 'Money received', value: usd(s.inU), sub: '+ ' + lrd(s.inL) + ' (after change)' },
+    { label: 'Expenses', value: usd(s.expU), sub: '+ ' + lrd(s.expL) },
+    { label: 'Cash drawer', value: diffU == null ? 'Not counted' : ok ? 'Correct' : (diffU < -0.005 || diffL < -0.5 ? 'Short' : 'Over'), tone: diffU == null ? undefined : ok ? 'good' : 'bad',
+      sub: diffU == null ? `should hold ${usd(exp.u)} + ${lrd(exp.l)}` : ok ? 'counted = expected' : `${usd(diffU)} / ${lrd(diffL)}` },
+    { label: 'Open bills now', value: usd(openB.reduce((a, o) => a + Number(o.total_usd || 0), 0)), sub: openB.length + ' not paid yet' },
+    { label: 'Voids', value: String(s.voided.length + s.voidItems), sub: `${s.voided.length} sale(s) · ${s.voidItems} item(s)`, tone: s.voided.length + s.voidItems ? 'bad' : undefined },
+    { label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' },
+    { label: 'Bailey Caters', value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }]);
+  // ----- how customers paid -----
+  K.heading(P, 'How customers paid', 'after change given back');
+  const meth = Object.entries(s.methods);
+  if (meth.length) K.table(P, [{ h: 'Method', w: 70 }, { h: 'US$', w: 40, a: 'right' }, { h: 'L$', w: 40, a: 'right' }, { h: 'Value in US$', w: 40, a: 'right' }],
+    meth.map(([k, v]) => [k, v.USD ? usd(v.USD) : '—', v.LRD ? lrd(v.LRD) : '—', usd(v.USD + v.LRD / r)]), { total: ['Total', usd(s.inU), lrd(s.inL), usd(s.inU + s.inL / r)] });
+  else K.muted(P, 'No payments received.');
+  // ----- sales by area -----
+  K.heading(P, 'Sales by area');
+  const areas = Object.entries(s.area).sort((a, b) => b[1] - a[1]);
+  if (areas.length) K.bars(P, areas.map(([k, v]) => [k, v, usd(v)])); else K.muted(P, 'No sales.');
+  if (!one && s.perDay.some(x => x[1] > 0)) { K.heading(P, 'Sales by day'); K.bars(P, s.perDay.map(([d, v]) => [fmtDay(d), v, usd(v)])); }
+  // ----- cash drawer -----
+  K.heading(P, 'Cash drawer', one ? '' : 'per business day');
+  K.table(P, [{ h: one ? '' : 'Day', w: one ? 60 : 34 }, ...(one ? [] : []), { h: 'Float', w: 30, a: 'right' }, { h: 'Cash in', w: 30, a: 'right' }, { h: 'Expenses', w: 30, a: 'right' }, { h: 'Should be', w: 32, a: 'right' }, { h: 'Counted', w: 32, a: 'right' }, { h: 'Difference', w: 32, a: 'right' }],
+    s.money.flatMap((m, i) => {
+      const c = m.count || {}, has = c.counted_usd != null, label = one ? '' : D[i].slice(5) + ' ';
+      const dU = has ? c.counted_usd - m.expectU : null, dL = has ? (c.counted_lrd || 0) - m.expectL : null;
+      return [[label + 'US$', usd(c.float_usd || 0), usd(m.cashU), usd(m.expU), usd(m.expectU), has ? usd(c.counted_usd) : '—', has ? (Math.abs(dU) < 0.01 ? 'OK' : usd(dU)) : '—'],
+              [label + 'L$', lrd(c.float_lrd || 0), lrd(m.cashL), lrd(m.expL), lrd(m.expectL), has ? lrd(c.counted_lrd || 0) : '—', has ? (Math.abs(dL) < 1 ? 'OK' : lrd(dL)) : '—']];
+    }).filter((row, i) => one || s.money[Math.floor(i / 2)].pays.length || s.money[Math.floor(i / 2)].count || s.money[Math.floor(i / 2)].exp.length));
+  for (const c of closed) if (c.note) K.muted(P, `Note from ${c.closed_by} (${c.day}): ${c.note}`);
+  // ----- expenses -----
+  const exps = s.money.flatMap(m => m.exp).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  K.heading(P, 'Expenses', exps.length ? exps.length + ' item(s)' : '');
+  if (exps.length) K.table(P, [{ h: one ? 'Time' : 'Day', w: 22 }, { h: 'What for', w: 70 }, { h: 'Taken by', w: 34 }, { h: 'Given by', w: 34 }, { h: 'Amount', w: 30, a: 'right' }],
+    exps.map(e => [one ? tm(e.created_at) : e.day.slice(5), e.description, e.taken_by || '', e.given_by || '', money(e.amount, e.currency)]),
+    { total: ['', 'Total', '', '', [s.expU ? usd(s.expU) : '', s.expL ? lrd(s.expL) : ''].filter(Boolean).join(' + ') || '—'] });
+  else K.muted(P, 'No expenses.');
+  // ----- items and people -----
+  K.heading(P, 'Best sellers');
+  if (s.top.length) K.table(P, [{ h: '#', w: 10, a: 'center' }, { h: 'Item', w: 110 }, { h: 'Qty', w: 25, a: 'right' }, { h: 'Sales', w: 35, a: 'right' }], s.top.map(([k, v], i) => [i + 1, k, v.qty, usd(v.usd)]));
+  else K.muted(P, 'No sales.');
+  const staffRows = [...new Set([...Object.keys(s.byStaff), ...Object.keys(s.bySrv)])].map(n => [n === '—' ? '(no server named)' : n, s.byStaff[n] ? usd(s.byStaff[n]) : '—', s.bySrv[n] ? usd(s.bySrv[n]) : '—']);
+  K.heading(P, 'Staff: money taken and sales served');
+  if (staffRows.length) K.table(P, [{ h: 'Staff', w: 90 }, { h: 'Money taken', w: 45, a: 'right' }, { h: 'Sales served', w: 45, a: 'right' }], staffRows); else K.muted(P, 'Nothing yet.');
+  K.heading(P, 'Attendance');
+  if (s.att.length) K.table(P, [{ h: 'Name', w: 60 }, { h: 'Clocked in', w: 40 }, { h: 'Clocked out', w: 30 }, { h: 'Hours', w: 20, a: 'right' }, { h: 'Late', w: 30, a: 'right' }],
+    s.att.map(a => { const l = lateMins(a); return [a.staff_name, dtm(a.clock_in), a.clock_out ? tm(a.clock_out) : 'still in', ((new Date(a.clock_out || Date.now()) - new Date(a.clock_in)) / 3600000).toFixed(1), l ? l + ' min' : '—']; }),
+    { colors: s.att.map(a => lateMins(a) ? [null, null, null, null, [176, 40, 20]] : null) });
+  else K.muted(P, 'Nobody clocked in.');
+  const flagged = s.log.filter(l => /Void|Cancel|discount|Removed|Moved a bill|Reopened/i.test(l.action)).reverse();
+  K.heading(P, 'Voids, cancellations and discounts');
+  if (flagged.length) K.table(P, [{ h: 'Time', w: 24 }, { h: 'Who', w: 36 }, { h: 'What', w: 120 }], flagged.map(l => [one ? tm(l.at) : dtm(l.at), l.staff_name || '', l.action + (l.detail ? ': ' + l.detail : '')]),
+    { colors: flagged.map(() => [null, null, [150, 40, 20]]) });
+  else K.muted(P, 'None. ✓'.replace('✓', ''));
+  K.signatures(P, ['Prepared by (cashier)', 'Checked by (manager)', 'Owner']);
+  K.finish(P, M.bizName() + ' · business report · ' + period);
+  await saveBlob(P.output('blob'), `Capital Grill report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
 }

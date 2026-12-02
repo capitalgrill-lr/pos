@@ -7,6 +7,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } f
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { findOrCreate } from './customers.js';
 import { sendMenu } from '../send.js';
+import * as K from '../pdfkit.js';
 
 const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
 const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
@@ -278,55 +279,44 @@ acts.dc_pdf = el => {
   sendMenu({ title: TYPES[d.type] + ' ' + d.number, phone: d.customer.phone, message: msg, makePdf: () => docPdf(d) });
 };
 export async function docPdf(d) {
-  await loadPdf();
-  const st = brandOf(d), t = docTotals(d), cur = d.currency, [cr, cg_, cb] = st.color, [dr, dg, db] = st.dark;
+  const t = docTotals(d), cur = d.currency, key = d.brand === 'bailey' ? 'bailey' : 'cg', r = M.rate();
   const f = v => (cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), W = 210, L = 16, R = W - 16;
-  const logo = await logoData(st.logo);
-  if (logo) try { st.key === 'bailey' ? P.addImage(logo, 'JPEG', L, 10, 43, 25) : P.addImage(logo, 'JPEG', L, 12, 34, 25); } catch (e) {}
-  P.setFont('helvetica', 'bold'); P.setFontSize(16); P.setTextColor(20); P.text(st.name, 63, 17);
-  P.setFont('helvetica', 'italic'); P.setFontSize(8.5); P.setTextColor(cr, cg_, cb); P.text(st.tagline || '', 63, 21.5);
-  P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90);
-  P.setFont('helvetica', 'normal'); P.setTextColor(90);
-  P.text([st.address, [st.phone && 'Tel ' + st.phone, st.email].filter(Boolean).join('  ·  '), st.tin ? 'TIN ' + st.tin : '', st.key === 'bailey' ? 'A ' + M.bizName() + ' business' : ''].filter(Boolean).flatMap(x => P.splitTextToSize(x, 80)), 63, 26.5);
-  P.setTextColor(cr, cg_, cb); P.setFont('helvetica', 'bold'); P.setFontSize(20); P.text(TYPES[d.type].toUpperCase(), R, 20, { align: 'right' });
-  P.setTextColor(20); P.setFontSize(10); P.setFont('helvetica', 'normal');
-  const meta = [['No.', d.number], ['Date', d.doc_date], d.type === 'quote' && d.valid_until ? ['Valid until', d.valid_until] : null, d.type !== 'quote' && d.due_date ? ['Due', d.due_date] : null, d.from_number ? ['Ref', d.from_number] : null].filter(Boolean);
-  meta.forEach(([k, v], i) => { P.setTextColor(110); P.text(k, R - 45, 28 + i * 5); P.setTextColor(20); P.text(String(v), R, 28 + i * 5, { align: 'right' }); });
-  let y = 50; P.setDrawColor(230); P.line(L, y - 4, R, y - 4);
-  P.setFontSize(8); P.setTextColor(110); P.text('BILL TO', L, y); if (d.event.name || d.event.date) P.text('EVENT', 110, y);
-  P.setFontSize(10); P.setTextColor(20); y += 5;
+  const P = await K.newDoc(key, TYPES[d.type], [['Number', d.number], ['Date', d.doc_date], d.type === 'quote' && d.valid_until ? ['Valid until', d.valid_until] : null,
+    d.type !== 'quote' && d.due_date ? ['Payment due', d.due_date] : null, d.from_number ? ['Reference', d.from_number] : null].filter(Boolean));
+  const lk = P.lk;
+  // client and event, side by side
   const cl = [d.customer.name, d.customer.org, d.customer.address, d.customer.phone, d.customer.email].filter(Boolean);
-  const ev = [d.event.name, d.event.date && 'Date: ' + d.event.date, d.event.place && 'Place: ' + d.event.place, d.event.guests && 'Guests: ' + d.event.guests].filter(Boolean);
-  P.setFont('helvetica', 'bold'); P.text(cl[0] || '', L, y); P.setFont('helvetica', 'normal'); P.text(cl.slice(1), L, y + 5); P.text(ev, 110, y);
-  y += Math.max(cl.length, ev.length) * 5 + 8;
-  // table
-  P.setFillColor(dr, dg, db); P.rect(L, y - 5, R - L, 8, 'F'); P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(9);
-  P.text('DESCRIPTION', L + 3, y); P.text('QTY', 132, y, { align: 'right' }); P.text('PRICE', 160, y, { align: 'right' }); P.text('AMOUNT', R - 3, y, { align: 'right' });
-  P.setTextColor(20); P.setFont('helvetica', 'normal'); P.setFontSize(10); y += 9;
-  for (const l of d.lines) {
-    const desc = P.splitTextToSize(String(l.desc || ''), 100);
-    if (y + desc.length * 5 > 265) { P.addPage(); y = 20; }
-    P.text(desc, L + 3, y); P.text(String(l.qty), 132, y, { align: 'right' }); P.text(f(l.price), 160, y, { align: 'right' }); P.text(f(l.qty * l.price), R - 3, y, { align: 'right' });
-    y += desc.length * 5 + 2; P.setDrawColor(235); P.line(L, y - 3, R, y - 3);
-  }
-  y += 3;
-  const row = (k, v, bold) => { if (y > 280) { P.addPage(); y = 20; } P.setFont('helvetica', bold ? 'bold' : 'normal'); P.text(k, 150, y, { align: 'right' }); P.text(v, R - 3, y, { align: 'right' }); y += 6; };
-  row('Subtotal', f(t.sub));
-  if (t.disc) row('Discount ' + d.discount_pct + '%', '-' + f(t.disc));
-  if (t.svc) row('Service ' + d.service_pct + '%', f(t.svc));
-  if (t.tax) row('Tax ' + d.tax_pct + '%', f(t.tax));
-  P.setFontSize(12); row('TOTAL', f(t.total), true); P.setFontSize(10);
-  if (cur === 'USD') { P.setTextColor(110); row('In L$ at ' + M.rate(), 'L$' + Math.round(t.total * M.rate()).toLocaleString('en-US')); P.setTextColor(20); }
-  if (d.type !== 'invoice' && t.deposit) row('Deposit to confirm (' + d.deposit_pct + '%)', f(t.deposit), true);
-  if (t.paid > 0) { row('Paid', '-' + f(t.paid)); row('BALANCE DUE', f(t.balance), true); }
-  y += 4;
-  const pay = ['How to pay:', 'Orange Money merchant ' + st.om + '  (L$ *144*253#  ·  US$ *144*164#)', 'MTN MoMo merchant ' + st.momo + '  (*156*3#)', st.bank ? 'Bank: ' + st.bank : ''].filter(Boolean);
-  const blocks = [d.notes && ['Notes:', ...P.splitTextToSize(d.notes, R - L)], d.terms && ['Terms:', ...P.splitTextToSize(d.terms, R - L)], pay].filter(Boolean);
-  P.setFontSize(9);
-  for (const b of blocks) { if (y + b.length * 4.5 > 285) { P.addPage(); y = 20; } P.setFont('helvetica', 'bold'); P.text(b[0], L, y); P.setFont('helvetica', 'normal'); P.text(b.slice(1), L, y + 4.5); y += b.length * 4.5 + 4; }
-  P.setTextColor(140); P.setFontSize(8); P.text('Thank you for choosing ' + st.name + '.' + (st.key === 'bailey' ? '  Great Food · Good People.' : ''), W / 2, 290, { align: 'center' });
-  P.setFillColor(cr, cg_, cb); P.rect(0, 293.5, W, 3.5, 'F');
-  if (t.balance <= 0.004 && d.type === 'invoice' && t.paid > 0) { P.setTextColor(17, 134, 90); P.setFontSize(40); P.setFont('helvetica', 'bold'); P.text('PAID', 150, 140, { angle: 20 }); }
+  const ev = [d.event.name, d.event.date && 'Date: ' + d.event.date + (d.event.time ? ', ' + d.event.time : ''), d.event.place && 'Venue: ' + d.event.place, d.event.guests && 'Guests: ' + d.event.guests].filter(Boolean);
+  const boxH = 9 + Math.max(cl.length, ev.length, 1) * 4.8;
+  P.setFillColor(...lk.soft); P.setDrawColor(...lk.line); P.roundedRect(K.L, P.y, ev.length ? 88 : K.R - K.L, boxH, 2, 2, 'FD');
+  if (ev.length) P.roundedRect(K.L + 92, P.y, K.R - K.L - 92, boxH, 2, 2, 'FD');
+  P.setFont('helvetica', 'bold'); P.setFontSize(7.8); P.setTextColor(...lk.accent); P.text(d.type === 'quote' ? 'PREPARED FOR' : 'BILL TO', K.L + 4, P.y + 5); if (ev.length) P.text('EVENT', K.L + 96, P.y + 5);
+  P.setFontSize(10); P.setTextColor(...lk.ink); P.text(cl[0] || '', K.L + 4, P.y + 10); P.setFont('helvetica', 'normal'); P.setFontSize(9); P.text(cl.slice(1), K.L + 4, P.y + 14.8);
+  if (ev.length) { P.setFont('helvetica', 'bold'); P.setFontSize(10); P.text(ev[0], K.L + 96, P.y + 10); P.setFont('helvetica', 'normal'); P.setFontSize(9); P.text(ev.slice(1), K.L + 96, P.y + 14.8); }
+  P.y += boxH + 8;
+  K.table(P, [{ h: 'Description', w: 98 }, { h: 'Qty', w: 18, a: 'right' }, { h: 'Unit price', w: 32, a: 'right' }, { h: 'Amount', w: 32, a: 'right' }],
+    d.lines.map(l => [l.desc || '', l.qty, f(l.price), f(l.qty * l.price)]));
+  // totals block
+  const rows = [['Subtotal', f(t.sub)], t.disc ? ['Discount ' + d.discount_pct + '%', '-' + f(t.disc)] : null, t.svc ? ['Service ' + d.service_pct + '%', f(t.svc)] : null, t.tax ? ['Tax ' + d.tax_pct + '%', f(t.tax)] : null].filter(Boolean);
+  K.need(P, 30 + rows.length * 6);
+  const bx = 112;
+  rows.forEach(([k, v]) => { P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(90); P.text(k, bx + 3, P.y); P.setTextColor(...lk.ink); P.text(v, K.R - 3, P.y, { align: 'right' }); P.y += 5.5; });
+  P.setFillColor(...lk.band); P.roundedRect(bx, P.y - 1, K.R - bx, cur === 'USD' ? 17 : 12, 2, 2, 'F');
+  P.setTextColor(...lk.accent2); P.setFont('helvetica', 'bold'); P.setFontSize(9); P.text('TOTAL', bx + 4, P.y + 5);
+  P.setFontSize(15); P.setTextColor(255); P.text(f(t.total), K.R - 4, P.y + 6.5, { align: 'right' });
+  if (cur === 'USD') { P.setFontSize(8.5); P.setTextColor(222, 214, 200); P.text('= L$' + Math.round(t.total * r).toLocaleString('en-US') + ' at L$' + r + '/$', K.R - 4, P.y + 12.5, { align: 'right' }); }
+  P.y += cur === 'USD' ? 21 : 16;
+  const extra = [d.type !== 'invoice' && t.deposit ? ['Deposit to confirm (' + d.deposit_pct + '%)', f(t.deposit)] : null, t.paid > 0 ? ['Paid so far', '-' + f(t.paid)] : null, t.paid > 0 ? ['BALANCE DUE', f(t.balance)] : null].filter(Boolean);
+  extra.forEach(([k, v], i) => { const b = i === extra.length - 1 && t.paid > 0; P.setFont('helvetica', b ? 'bold' : 'normal'); P.setFontSize(b ? 11 : 9.5); P.setTextColor(...(b ? lk.accent : lk.ink)); P.text(k, bx + 3, P.y); P.text(v, K.R - 3, P.y, { align: 'right' }); P.y += 6; });
+  if (extra.length) P.y += 3;
+  if (t.pays.length) { K.heading(P, 'Payments received'); K.table(P, [{ h: 'Date', w: 30 }, { h: 'Method', w: 50 }, { h: 'Reference', w: 60 }, { h: 'Amount', w: 40, a: 'right' }], t.pays.map(p => [p.received_at.slice(0, 10), p.method, p.ref || '', money(p.amount, p.currency)])); }
+  if (d.notes) { K.heading(P, 'Notes'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...lk.ink); const n = P.splitTextToSize(d.notes, K.R - K.L - 6); K.need(P, n.length * 4.6); P.text(n, K.L + 4, P.y); P.y += n.length * 4.6 + 5; }
+  const how = ['Cash in US$ or L$', lk.om ? `Orange Money merchant ${lk.om}  (L$ *144*253#  ·  US$ *144*164#)` : '', lk.momo ? `MTN MoMo merchant ${lk.momo}  (*156*3#)` : '', lk.bank ? 'Bank: ' + lk.bank : ''].filter(Boolean);
+  K.heading(P, 'How to pay'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...lk.ink); K.need(P, how.length * 5); P.text(how, K.L + 4, P.y); P.y += how.length * 5 + 4;
+  if (d.terms) { K.heading(P, 'Terms'); P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90); const n = P.splitTextToSize(d.terms, K.R - K.L - 6); K.need(P, n.length * 4.4); P.text(n, K.L + 4, P.y); P.y += n.length * 4.4 + 4; }
+  if (d.type !== 'invoice') K.signatures(P, ['For ' + lk.name, 'Client acceptance (name, signature, date)']);
+  if (d.type === 'invoice' && t.balance <= 0.004 && t.paid > 0) K.stamp(P, 'PAID', [17, 134, 90], 150, 120);
+  if (d.status === 'Cancelled') K.stamp(P, 'CANCELLED', [190, 40, 20], 110, 140);
+  K.finish(P, 'Thank you for choosing ' + lk.name + '.' + (lk.key === 'bailey' ? '  Great Food · Good People.' : ''));
   await saveBlob(P.output('blob'), `${TYPES[d.type]} ${d.number} ${d.customer.name || d.customer.org || ''}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
 }

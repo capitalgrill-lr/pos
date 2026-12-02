@@ -5,6 +5,7 @@ import { $, esc, usd, lrd, money, nowIso, toast } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
 import { printText, receiptPdf } from '../print.js';
 import { sendMenu } from '../send.js';
+import { receiptA4 } from '../pdfkit.js';
 import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 
@@ -162,7 +163,7 @@ export function showReceipt(orderId, fresh = false) {
     <button class="btn pri block" style="margin-top:10px" data-act="mclose">Done</button>`);
   acts.rc_print = () => printText(txt);
   acts.rc_send = () => sendMenu({ title: 'Receipt ' + o.number, phone: phoneFor(o), print: () => printText(txt),
-    message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf') });
+    message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(S.get('orders', o.id)), makePdfSlip: () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf') });
   acts.rc_void = async () => {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);
