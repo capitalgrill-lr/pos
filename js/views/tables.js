@@ -27,7 +27,7 @@ export function vTables() {
   };
   const busyN = open.length, owed = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
   return `<div class="page-h"><div><h1>Tables</h1><span class="mut small">${busyN} open bill${busyN === 1 ? '' : 's'} · ${usd(owed)} on the floor</span></div>
-    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button><button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button></div></div>
+    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button><button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button>${M.isMgr(A.user) ? '<button class="btn" data-act="tq_print">🖨 Print table numbers</button>' : ''}</div></div>
     <div class="chips">${places.map(p => `<button class="chip${A.place === p ? ' on' : ''}" data-act="tb_place" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     ${loose.length ? `<div class="area-h"><h3>Walk-in, takeaway and other bills</h3><span class="tag">${loose.length}</span></div><div class="tgrid">${loose.map(o => card(o, o.table_label || o.number)).join('')}</div>` : ''}
     ${areas.map(a => `<div class="area-h"><h3>${esc(a)}</h3><span class="tag">${shown.filter(t => t.area === a && byTable.has(t.id)).length} busy</span>${mapMode && M.isMgr(A.user) ? `<button class="btn sm ${arranging ? 'go' : 'ghost'}" data-act="tb_arrange">${arranging ? 'Done arranging' : 'Arrange tables'}</button>` : ''}</div>

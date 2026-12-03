@@ -208,7 +208,7 @@ function setupPanel(k) {
       <h3>Table bookings</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(bookUrl(), 110)}</div><div><a href="${esc(bookUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(bookUrl())}</a>
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(bookUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="book">🖨 Poster</button></div></div></div>
       <h3>Order from the table</h3><p class="mut small">One QR card per table. Guests scan it, order, and the order comes here marked with their table. Print, cut and put each card on its table.</p>
-      <button class="btn go block" data-act="on_cards" ${tables.length ? '' : 'disabled'}>🖨 Print ${tables.length} table QR cards</button>
+      <button class="btn go block" data-act="tq_print" ${tables.length ? '' : 'disabled'}>🖨 Print table numbers with QR codes (${tables.length})</button>
       <p class="mut small" style="margin-bottom:0">Put the links in your WhatsApp status, Facebook page and Google profile.</p>` : '<p class="mut">Sync first.</p>'}</div></div>`;
 }
 acts.on_copy = async el => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Link copied'); } catch (e) { toast(el.dataset.v); } };
@@ -221,23 +221,53 @@ acts.on_save = async () => {
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save'); }
 };
 
-acts.on_cards = async () => {
-  const tables = S.all('floor_tables').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const P = await K.newDoc('cg', 'Table QR cards', []), lk = P.lk; P.deletePage(1);
-  const cw = 105, ch = 148.5;
-  tables.forEach((t, i) => {
-    if (i % 4 === 0) P.addPage();
-    const x = (i % 2) * cw, y = Math.floor((i % 4) / 2) * ch, url = orderUrl(t.id);
-    P.setFillColor(...lk.band); P.rect(x, y, cw, 30, 'F'); if (P.logo) try { P.addImage(P.logo, 'JPEG', x + (cw - 33) / 2, y + 3, 33, 33 / lk.ratio); } catch (e) {}
-    P.setFillColor(...lk.accent); P.rect(x, y + 30, cw, 1.2, 'F');
-    P.setFont('times', 'bold'); P.setFontSize(15); P.setTextColor(...lk.accent); P.text('SCAN TO SEE THE MENU & ORDER', x + cw / 2, y + 41, { align: 'center' });
-    P.setFont('helvetica', 'bold'); P.setFontSize(24); P.setTextColor(...lk.ink); P.text(t.name, x + cw / 2, y + 52, { align: 'center' });
-    drawQr(P, url, x + (cw - 56) / 2, y + 60, 56);
-    P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90);
-    P.text(['Choose your food and drinks on your phone.', 'We bring them to your table.', 'Pay at the end as usual.'], x + cw / 2, y + 127, { align: 'center' });
-    P.setDrawColor(190); P.setLineDashPattern([2, 2], 0); P.rect(x, y, cw, ch); P.setLineDashPattern([], 0);
+// ---------- print table numbers with their QR codes ----------
+const allTables = () => S.all('floor_tables').sort((a, b) => (a.area + a.name).localeCompare(b.area + b.name, undefined, { numeric: true }));
+acts.on_cards = acts.tq_print = () => {
+  const list = allTables(); if (!list.length) return toast('Add your tables first (Settings → Tables)');
+  const areas = [...new Set(list.map(t => t.area))];
+  openModal(`${mhead('Print table numbers')}
+    <p class="mut" style="margin-top:0">Each table gets its number and its own QR code. Guests scan it to see the menu${online().enabled ? ' and order' : ''}; the order arrives marked with that table.</p>
+    <label class="f">Which tables</label><div class="chips" style="flex-wrap:wrap;margin:6px 0 14px">${[['', 'All (' + list.length + ')'], ...areas.map(a => [a, a + ' (' + list.filter(t => t.area === a).length + ')'])].map(([v, l], i) => `<button class="chip${i ? '' : ' on'}" data-act="tq_area" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>
+    <input type="hidden" id="tq-area" value=""><input type="hidden" id="tq-size" value="4">
+    <label class="f">Size</label><div class="chips" style="flex-wrap:wrap;margin:6px 0 14px">
+      <button class="chip on" data-act="tq_size" data-v="4">Table cards · 4 per page</button><button class="chip" data-act="tq_size" data-v="1">Big signs · 1 per page</button></div>
+    ${online().enabled ? '' : '<div class="info">Online ordering is off, so guests can see the menu but not order yet. Turn it on in Online orders → Setup. The same printed cards keep working.</div>'}
+    <button class="btn go block lg" data-act="tq_go">🖨 Print table numbers</button>`);
+};
+acts.tq_area = el => { $('#tq-area').value = el.dataset.v; for (const b of document.querySelectorAll('[data-act="tq_area"]')) b.classList.toggle('on', b === el); };
+acts.tq_size = el => { $('#tq-size').value = el.dataset.v; for (const b of document.querySelectorAll('[data-act="tq_size"]')) b.classList.toggle('on', b === el); };
+acts.tq_go = async () => {
+  const area = $('#tq-area').value, per = Number($('#tq-size').value), list = allTables().filter(t => !area || t.area === area);
+  closeModal(); toast('Making the PDF…');
+  const P = await K.newDoc('cg', 'Table numbers', []), lk = P.lk; P.deletePage(1);
+  const big = per === 1, cw = big ? 210 : 105, ch = big ? 297 : 148.5, k = big ? 2 : 1;
+  list.forEach((t, i) => {
+    if (i % per === 0) P.addPage();
+    const x = big ? 0 : (i % 2) * cw, y = big ? 0 : Math.floor((i % 4) / 2) * ch, cx = x + cw / 2;
+    // dark band with the logo
+    P.setFillColor(...lk.band); P.rect(x, y, cw, 26 * k, 'F');
+    if (P.logo) try { const lw = 30 * k; P.addImage(P.logo, 'JPEG', cx - lw / 2, y + 2 * k, lw, lw / lk.ratio); } catch (e) {}
+    P.setFillColor(...lk.accent); P.rect(x, y + 26 * k, cw, 1.2 * k, 'F');
+    // TABLE + the number, as big as fits
+    P.setFont('helvetica', 'bold'); P.setFontSize(11 * k); P.setTextColor(...lk.accent);
+    P.text('T A B L E', cx, y + 36 * k, { align: 'center' });
+    const name = /^\d+$/.test(t.name) ? t.name : t.name.replace(/^(table|tbl|t)\s*(?=\d)/i, '');
+    let fs = 64 * k; P.setFont('helvetica', 'bold'); P.setFontSize(fs);
+    while (fs > 18 && P.getTextWidth(name) > cw - 16 * k) { fs -= 2; P.setFontSize(fs); }
+    P.setTextColor(...lk.ink); P.text(name, cx, y + 36 * k + fs * 0.3528 * 0.82 + 3 * k, { align: 'center' });
+    // QR code
+    const qs = 52 * k, qy = y + 63 * k;
+    drawQr(P, orderUrl(t.id), cx - qs / 2, qy, qs);
+    P.setFont('helvetica', 'bold'); P.setFontSize(10 * k); P.setTextColor(...lk.accent);
+    P.text('SCAN FOR THE MENU & ORDER', cx, qy + qs + 7 * k, { align: 'center' });
+    P.setFont('helvetica', 'normal'); P.setFontSize(8 * k); P.setTextColor(100);
+    P.text(['Open your phone camera and point it at the code.', 'We bring your order to this table.'], cx, qy + qs + 13 * k, { align: 'center' });
+    P.setFontSize(7 * k); P.setTextColor(150); P.text(t.area + ' · ' + M.bizName(), cx, y + ch - 5 * k, { align: 'center' });
+    if (!big) { P.setDrawColor(190); P.setLineDashPattern([2, 2], 0); P.rect(x, y, cw, ch); P.setLineDashPattern([], 0); }
   });
-  await saveBlob(P.output('blob'), 'Table QR cards.pdf', 'application/pdf');
+  M.log('Printed table numbers', list.length + ' table(s)' + (area ? ' · ' + area : ''));
+  await saveBlob(P.output('blob'), 'Table numbers' + (area ? ' ' + area : '') + '.pdf', 'application/pdf');
 };
 acts.on_poster = async el => {
   const book = el.dataset.v === 'book', url = book ? bookUrl() : orderUrl(), k = online(), W = 210;

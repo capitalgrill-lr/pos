@@ -119,7 +119,7 @@ acts.sf_save = async el => {
 function tables() {
   const list = S.all('floor_tables').sort((a, b) => (a.area + a.name).localeCompare(b.area + b.name, undefined, { numeric: true }));
   const areas = [...new Set([...M.PLACES, ...list.map(t => t.area)])];
-  return `<div class="page-h"><h2>Tables</h2><button class="btn pri" data-act="tt_edit" data-id="">+ Add table</button></div>
+  return `<div class="page-h"><h2>Tables</h2><div class="row" style="flex:none;gap:8px"><button class="btn" data-act="tq_print" ${list.length ? '' : 'disabled'}>🖨 Print table numbers</button><button class="btn pri" data-act="tt_edit" data-id="">+ Add table</button></div></div>
     ${areas.filter(a => list.some(t => t.area === a)).map(a => `<div class="area-h"><h3>${esc(a)}</h3></div><div class="tgrid">${list.filter(t => t.area === a).map(t => `<button class="tbl" data-act="tt_edit" data-id="${t.id}"><b>${esc(t.name)}</b><span class="meta">${t.seats} seats · edit</span></button>`).join('')}</div>`).join('')}`;
 }
 acts.tt_edit = el => {
