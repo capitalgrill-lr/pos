@@ -113,7 +113,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   const st = settings(), W = 32, line = '-'.repeat(W);
   const c = x => x.length >= W ? x : ' '.repeat(Math.floor((W - x.length) / 2)) + x;
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
-  const m = (v, cur) => cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toFixed(2);
+  const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());
   const o = [c(bizName().toUpperCase()), c('Restaurant & Lounge')];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));

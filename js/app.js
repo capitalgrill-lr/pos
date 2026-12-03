@@ -18,6 +18,7 @@ import { vDash } from './views/dash.js';
 import { vStock, lowStock } from './views/stock.js';
 import { vCustomers } from './views/customers.js';
 import { vEvents, vTeam } from './views/events.js';
+import { vClub, followUps } from './views/club.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -30,6 +31,7 @@ const NAV = [
   ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', () => true],
   ['docs', 'Bailey Caters', 'docs', u => till(u) || u.role === 'event_lead'],
+  ['club', 'Rewards Club', 'gift', till],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
@@ -48,7 +50,7 @@ function shell(body) {
   const u = A.user, open = S.all('orders', o => o.status === 'open').length;
   const newK = S.all('kitchen_tickets', k => k.status === 'new' && (u.role === 'kitchen' ? k.station === 'kitchen' : u.role === 'bar' ? k.station === 'bar' : true)).length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
-  const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0 };
+  const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0 };
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
@@ -64,7 +66,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub }[A.view] || vTables;
   return shell(v());
 }
 

@@ -6,6 +6,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '
 import { printText, receiptPdf } from '../print.js';
 import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
+import { redeem, unredeem } from './club.js';
 import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 
@@ -43,6 +44,7 @@ function draw() {
     <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong></div>
       <div style="text-align:right"><small>Bill total</small><b class="num">${usd(s.t.usd)}</b><br><span class="num small" style="opacity:.8">${lrd(s.t.lrd)} · L$${s.t.rate}/$1</span></div></div>
     ${P.chg ? "" : custBox(s)}
+    ${P.chg || s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? 'Change given' : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
     <div class="methods">${METHODS.map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
@@ -116,6 +118,13 @@ export function phoneFor(o) {
   const c = o.customer_id && S.get('customers', o.customer_id); if (c && c.phone) return c.phone;
   const st = S.all('stays', x => x.order_id === o.id && x.phone)[0]; return st ? st.phone : '';
 }
+// ---------- Rewards Club codes ----------
+acts.py_code = () => {
+  const code = ($('#py-code') || {}).value || ''; if (!code.trim()) return toast('Type the reward code');
+  const o = S.get('orders', P.orderId), err = redeem(code, o);
+  if (err) return toast(err);
+  toast('🎁 Reward applied'); draw();
+};
 // ---------- loyalty points ----------
 function custBox(s) {
   const val = Number(M.settings().pts) || 0, c = s.o.customer_id && S.get('customers', s.o.customer_id);
@@ -167,7 +176,7 @@ export function showReceipt(orderId, fresh = false) {
   acts.rc_void = async () => {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);
-    stockForOrder(o, 1); addPoints(o, -1);
+    stockForOrder(o, 1); addPoints(o, -1); unredeem(o);
     for (const p of pays) if (!p.void) { p.void = true; p.void_reason = ok.reason; S.save('payments', p); }
     M.log('Voided a sale', `${o.number} · ${usd(o.total_usd)} · ${ok.reason} · approved by ${ok.by}`);
     closeModal(); toast('Sale ' + o.number + ' voided'); render();

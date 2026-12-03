@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Capital Grill Rewards Club</title>
+<meta name="description" content="Join the Capital Grill Rewards Club and get a free appetizer on your next visit.">
+<meta name="theme-color" content="#0b0807">
+<link rel="icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--gold:#f2b040;--gold-d:#b9821f;--pay:#11865a;--bg:#f6f1ec}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
+  .hero{background:radial-gradient(700px 420px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:28px 20px 70px;text-align:center;position:relative}
+  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--flame),var(--gold))}
+  .hero img{width:118px;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+  .eyebrow{margin:18px 0 6px;color:var(--gold);font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+  h1{font-family:"Playfair Display",Georgia,serif;font-size:31px;line-height:1.15;margin:0 auto;max-width:460px}
+  .hero p{color:#e5d7c9;margin:12px auto 0;max-width:440px;font-size:16px;line-height:1.5}
+  .gift{display:inline-flex;align-items:center;gap:8px;margin-top:16px;background:rgba(242,176,64,.14);border:1px solid rgba(242,176,64,.45);color:#ffd88a;font-weight:800;padding:9px 16px;border-radius:99px}
+  main{max-width:520px;margin:-46px auto 0;padding:0 14px 40px;position:relative}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:22px 20px}
+  .perks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 20px}
+  .perk{background:#fbf7f3;border:1px solid var(--line);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.35}
+  .perk b{display:block;font-size:20px;margin-bottom:4px}
+  label{display:block;font-weight:700;font-size:14px;margin:0 0 14px}
+  label small{font-weight:600;color:var(--mut)}
+  input,select{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #dccfc6;border-radius:12px;background:#fff;color:var(--ink);outline:0}
+  input:focus,select:focus{border-color:var(--flame);box-shadow:0 0 0 3px rgba(207,58,34,.12)}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .phone{display:flex;align-items:stretch;margin-top:6px}.phone span{display:flex;align-items:center;padding:0 12px;border:1.5px solid #dccfc6;border-right:0;border-radius:12px 0 0 12px;background:#fbf7f3;font-weight:700;color:var(--mut)}
+  .phone input{margin:0;border-radius:0 12px 12px 0}
+  .check{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:13.5px;color:#4b403c;line-height:1.4}
+  .check input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--flame)}
+  button{font:inherit;cursor:pointer}
+  .cta{width:100%;border:0;border-radius:14px;padding:17px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font-size:18px;font-weight:800;box-shadow:0 10px 24px rgba(169,43,23,.35)}
+  .cta:disabled{opacity:.6}
+  .err{color:#b3261e;font-weight:700;min-height:20px;margin:4px 0 10px;text-align:center}
+  .fine{color:var(--mut);font-size:12.5px;text-align:center;margin:14px 6px 0;line-height:1.5}
+  .friend{background:#fff6e3;border:1px solid #f1d79a;color:#7a5410;border-radius:14px;padding:12px 14px;margin-bottom:16px;font-weight:700;font-size:14px}
+  /* reward ticket */
+  .ticket{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,#1b0f0b,#3a1a10);color:#fff;text-align:center;padding:22px 18px 18px}
+  .ticket .t1{color:var(--gold);font-weight:800;letter-spacing:.14em;font-size:12px}
+  .ticket .t2{font-family:"Playfair Display",Georgia,serif;font-size:30px;margin:6px 0 12px}
+  .ticket .qr{background:#fff;border-radius:14px;padding:10px;display:inline-block}
+  .ticket .qr img,.ticket .qr canvas{display:block;width:150px;height:150px;image-rendering:pixelated}
+  .ticket .code{font-size:30px;font-weight:800;letter-spacing:.2em;margin:12px 0 2px}
+  .ticket .until{color:#e5d7c9;font-size:14px}
+  .ticket:before,.ticket:after{content:"";position:absolute;top:54%;width:26px;height:26px;border-radius:50%;background:#fff}
+  .ticket:before{left:-13px}.ticket:after{right:-13px}
+  .steps{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+  .steps li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45}
+  .steps b.n{flex:none;width:26px;height:26px;border-radius:50%;background:#fbe9e5;color:var(--flame);display:grid;place-items:center;font-size:13px}
+  .btns{display:grid;gap:10px;margin-top:18px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:15px;font-weight:800;font-size:16px;text-decoration:none;border:1.5px solid var(--line);color:var(--ink);background:#fff}
+  .btn.wa{background:#1fa855;border-color:#1fa855;color:#fff}
+  .center{text-align:center}.muted{color:var(--mut)}
+  .loading{padding:40px;text-align:center;color:var(--mut);font-weight:700}
+  footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 30px;line-height:1.6}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img src="img/logo-hd.jpg" alt="Capital Grill">
+  <div class="eyebrow" id="eb">Rewards Club</div>
+  <h1 id="h1">Your next appetizer is on us</h1>
+  <p id="lead">Join the Capital Grill Rewards Club in 30 seconds and get a welcome gift, a birthday treat and member-only offers.</p>
+  <div class="gift" id="giftline">🎁 Free appetizer on your next visit</div>
+</header>
+<main><div class="card" id="box"><div class="loading">Loading…</div></div></main>
+<footer id="foot">Capital Grill · Restaurant · Bar · Lounge · Guesthouse</footer>
+
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = new URLSearchParams(location.search), B = q.get('b'), REF = (q.get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const sb = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+let info = null;
+
+function qrImg(text, size = 150) {
+  try { const qr = window.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createImgTag(Math.max(2, Math.floor(size / qr.getModuleCount())), 0); } catch (e) { return ''; }
+}
+const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0') && d.length === 10) d = '231' + d.slice(1); else if (d.length === 9 && /^[78]/.test(d)) d = '231' + d; return d; };
+
+async function start() {
+  if (!B) { $('#box').innerHTML = '<div class="loading">This link is not complete. Please scan the QR code again.</div>'; return; }
+  const { data, error } = await sb.rpc('club_info', { b: B });
+  if (error || !data) { $('#box').innerHTML = '<div class="loading">We could not open the club right now. Please check your internet and try again.</div>'; return; }
+  info = data;
+  document.title = info.name + ' Rewards Club';
+  $('#h1').textContent = REF ? 'Your friend invited you to ' + info.name : 'Your next ' + info.welcome.toLowerCase().replace(/^free /, '') + ' is on us';
+  $('#giftline').textContent = '🎁 ' + info.welcome + ' on your next visit';
+  $('#foot').innerHTML = esc(info.name) + (info.address ? ' · ' + esc(info.address) : '') + (info.phone ? '<br>Tel ' + esc(info.phone) : '');
+  if (!info.enabled) { $('#box').innerHTML = '<div class="loading">Our Rewards Club opens soon. Ask our staff about it on your next visit! 🙂</div>'; return; }
+  form();
+}
+
+function form() {
+  $('#box').innerHTML = `
+    ${REF ? `<div class="friend">👫 Join with your friend's invitation: when you come in together, you both get ${info.friend}% off.</div>` : ''}
+    <div class="perks">
+      <div class="perk"><b>🎁</b><strong>${esc(info.welcome)}</strong><br>on your next visit</div>
+      <div class="perk"><b>🎂</b><strong>Birthday treat</strong><br>a sweet surprise on your day</div>
+      <div class="perk"><b>👫</b><strong>Bring a friend</strong><br>${info.friend}% off together</div>
+      <div class="perk"><b>⭐</b><strong>Members first</strong><br>points & special offers</div>
+    </div>
+    <label>Your name<input id="f-name" autocomplete="name" placeholder="e.g. Musu Kollie"></label>
+    <label>WhatsApp / phone number<div class="phone"><span>+231</span><input id="f-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="777 123 456"></div></label>
+    <label>Email <small>(optional)</small><input id="f-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></label>
+    <label>Birthday <small>(so we can celebrate you)</small>
+      <div class="row"><select id="f-day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select>
+      <select id="f-month"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></div></label>
+    <label class="check"><input type="checkbox" id="f-ok" checked> Send me my rewards and special offers by WhatsApp, SMS or email. I can stop any time by replying STOP.</label>
+    <div class="err" id="err"></div>
+    <button class="cta" id="go">Claim my ${esc(info.welcome.toLowerCase())}</button>
+    <p class="fine">We only use your details for ${esc(info.name)} rewards. We never sell or share them.</p>`;
+  $('#go').onclick = submit;
+}
+
+async function submit() {
+  const name = $('#f-name').value.trim(), phone = $('#f-phone').value.trim(), email = $('#f-email').value.trim();
+  const d = $('#f-day').value, m = $('#f-month').value, ok = $('#f-ok').checked, err = t => { $('#err').textContent = t; };
+  if (name.length < 2) return err('Please type your name');
+  if (phone.replace(/\D/g, '').length < 7) return err('Please type your phone number');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('That email does not look right');
+  if ((d && !m) || (!d && m)) return err('Please pick both the day and the month of your birthday');
+  if (!ok) return err('Please tick the box so we can send you your reward');
+  const birthday = d && m ? `1904-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;   // the year is not needed
+  err(''); $('#go').disabled = true; $('#go').textContent = 'Joining…';
+  const full = /^\+|^00|^231/.test(phone.replace(/\s/g, '')) ? phone : '0' + phone.replace(/^0+/, '');
+  const { data, error } = await sb.rpc('club_join', { b: B, p_name: name, p_phone: full, p_email: email || null, p_birthday: birthday, p_ref: REF || null, p_consent: ok });
+  if (error) { $('#go').disabled = false; $('#go').textContent = 'Try again'; return err(error.message || 'Something went wrong. Please try again.'); }
+  done(data);
+}
+
+function done(r) {
+  const first = String(r.name || '').split(' ')[0];
+  $('#eb').textContent = 'Welcome to the club';
+  $('#h1').textContent = (r.new ? 'Welcome, ' : 'Welcome back, ') + first + '! 🎉';
+  $('#lead').textContent = r.new ? 'Your welcome gift is ready. Show this code on your next visit.' : 'You are already a member. Here is your reward.';
+  $('#giftline').style.display = 'none';
+  const used = r.status !== 'active';
+  const msg = `Hello ${r.business}! I just joined the Rewards Club 🎉\nName: ${r.name}\nMy reward code: ${r.code}`;
+  const invite = location.origin + location.pathname + '?b=' + B + '&ref=' + r.member;
+  $('#box').innerHTML = `
+    <div class="ticket"><div class="t1">${used ? 'REWARD ALREADY USED' : 'YOUR WELCOME GIFT'}</div><div class="t2">${esc(r.title)}</div>
+      <div class="qr">${qrImg(r.code)}</div><div class="code">${esc(r.code)}</div><div class="until">${used ? 'Thank you for visiting!' : 'Valid until ' + fmtDate(r.valid_until)}</div></div>
+    <ul class="steps">
+      <li><b class="n">1</b><span><b>Take a screenshot</b> of this page, or send the code to our WhatsApp below.</span></li>
+      <li><b class="n">2</b><span>On your next visit, show the code to the cashier before you pay.</span></li>
+      <li><b class="n">3</b><span>Enjoy! We'll also remember your birthday 🎂 and send you member-only offers.</span></li>
+    </ul>
+    <div class="btns">
+      ${info.wa ? `<a class="btn wa" href="https://wa.me/${waNum(info.wa)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Save my code on WhatsApp</a>` : ''}
+      <button class="btn" id="inv">👫 Invite a friend (${info.friend}% off together)</button>
+    </div>
+    <p class="fine">Member number ${esc(r.member)} · ${esc(r.business)}</p>`;
+  $('#inv').onclick = async () => {
+    const text = `Join me at ${r.business}! Sign up for the Rewards Club and get a ${info.welcome.toLowerCase()}. When we come together we both get ${info.friend}% off 🍽️`;
+    if (navigator.share) { try { await navigator.share({ title: r.business + ' Rewards Club', text, url: invite }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text + '\n' + invite);
+  };
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+start();
+</script>
+</body>
+</html>

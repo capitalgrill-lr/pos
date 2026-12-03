@@ -7,7 +7,7 @@ import { debounce } from './util.js';
 
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
   'orders', 'order_items', 'payments', 'kitchen_tickets', 'reservations', 'rooms', 'stays', 'documents',
-  'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log', 'events'];
+  'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log', 'events', 'rewards', 'club_messages', 'feedback', 'promos'];
 
 export const status = { syncing: false, last: 0, error: '', online: navigator.onLine };
 let sb = null, live = null, timer = null;

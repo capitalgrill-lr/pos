@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>How was your visit? · Capital Grill</title>
+<meta name="theme-color" content="#0b0807">
+<link rel="icon" href="img/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--gold:#f2b040}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f6f1ec;min-height:100dvh}
+  .hero{background:radial-gradient(700px 420px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:26px 20px 64px;text-align:center;position:relative}
+  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--flame),var(--gold))}
+  .hero img{width:96px;border-radius:14px}
+  h1{font-family:"Playfair Display",Georgia,serif;font-size:28px;margin:14px 0 6px}
+  .hero p{color:#e5d7c9;margin:0}
+  main{max-width:480px;margin:-40px auto 0;padding:0 14px 40px;position:relative}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:24px 20px;text-align:center}
+  .stars{display:flex;justify-content:center;gap:8px;margin:6px 0 4px}
+  .stars button{border:0;background:none;font-size:44px;line-height:1;cursor:pointer;filter:grayscale(1);opacity:.35;transition:transform .1s}
+  .stars button.on{filter:none;opacity:1}.stars button:active{transform:scale(.9)}
+  .lbl{min-height:22px;font-weight:800;color:var(--flame)}
+  textarea{width:100%;margin-top:14px;font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid #dccfc6;border-radius:12px;min-height:96px;resize:vertical}
+  .cta{width:100%;margin-top:14px;border:0;border-radius:14px;padding:16px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
+  .cta:disabled{opacity:.5}
+  .btn{display:block;margin-top:12px;border-radius:14px;padding:15px;font-weight:800;text-decoration:none;border:1.5px solid var(--line);color:var(--ink)}
+  .btn.g{background:#1a73e8;border-color:#1a73e8;color:#fff}
+  .err{color:#b3261e;font-weight:700;min-height:20px;margin-top:8px}
+  .muted{color:var(--mut)}
+</style>
+</head>
+<body>
+<header class="hero"><img src="img/logo-hd.jpg" alt=""><h1 id="h1">How was your visit?</h1><p id="sub">Your opinion helps us serve you better.</p></header>
+<main><div class="card" id="box">
+  <div class="stars" id="stars"></div><div class="lbl" id="lbl"></div>
+  <textarea id="c" placeholder="Tell us more (optional): the food, the service, anything!"></textarea>
+  <div class="err" id="err"></div>
+  <button class="cta" id="go" disabled>Send</button>
+</div></main>
+<script src="vendor/supabase.js"></script>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = s => document.querySelector(s);
+const q = new URLSearchParams(location.search), B = q.get('b'), MEM = q.get('m') || '';
+const sb = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const LABELS = ['', 'Poor', 'Not great', 'Okay', 'Very good', 'Excellent!'];
+let stars = 0;
+$('#stars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">⭐</button>`).join('');
+$('#stars').onclick = e => { const b = e.target.closest('button'); if (!b) return; stars = +b.dataset.n; [...$('#stars').children].forEach((x, i) => x.classList.toggle('on', i < stars)); $('#lbl').textContent = LABELS[stars]; $('#go').disabled = false; };
+sb.rpc('club_info', { b: B }).then(({ data }) => { if (data && data.name) { document.title = 'How was your visit? · ' + data.name; $('#sub').textContent = 'Thank you for visiting ' + data.name + '. It takes 10 seconds.'; } });
+$('#go').onclick = async () => {
+  if (!B) return $('#err').textContent = 'This link is not complete.';
+  $('#go').disabled = true; $('#go').textContent = 'Sending…';
+  const { data, error } = await sb.rpc('club_feedback', { b: B, p_member: MEM, p_stars: stars, p_comment: $('#c').value.trim() || null });
+  if (error) { $('#go').disabled = false; $('#go').textContent = 'Send'; return $('#err').textContent = error.message || 'Please try again.'; }
+  $('#h1').textContent = stars >= 4 ? 'Thank you so much! 🙏' : 'Thank you for telling us 🙏';
+  $('#box').innerHTML = stars >= 4
+    ? `<p style="font-size:17px;line-height:1.5">We're so glad you enjoyed it! Would you share your experience on Google? It helps other people find us.</p>
+       ${data && data.review ? `<a class="btn g" href="${data.review}" target="_blank" rel="noopener">⭐ Write a Google review</a>` : ''}<p class="muted" style="margin-top:16px">See you again soon!</p>`
+    : `<p style="font-size:17px;line-height:1.5">We're sorry it wasn't perfect. The manager reads every message and will use it to do better.</p><p class="muted">We hope to welcome you back soon.</p>`;
+};
+</script>
+</body>
+</html>
