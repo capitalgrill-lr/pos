@@ -6,6 +6,7 @@ import { $, esc, lrd, money, nowIso, toast, tm, dtm, mins } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { openOrder } from './order.js';
 import { openPay } from './pay.js';
+import { readPhoto } from './idcard.js';
 
 export const ROOM_TYPES = { Fan: 'Fan room', AC: 'AC room', Suite: 'AC suite' };
 const MODES = { hour: 'hourly', day: 'daily' };
@@ -23,7 +24,8 @@ export function vRooms() {
   const stays = rooms.map(r => activeStay(r.id)).filter(Boolean);
   const card = r => {
     const s = activeStay(r.id);
-    if (!s) return `<button class="tbl" data-act="rm_in" data-id="${r.id}"><b>${esc(r.name)}</b><span class="meta">${esc(ROOM_TYPES[r.type] || r.type)} · free</span></button>`;
+    const ph = (r.photos || [])[0];
+    if (!s) return `<button class="tbl${ph ? ' rphoto' : ''}" data-act="rm_in" data-id="${r.id}" ${ph ? `style="background-image:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.65)),url(${ph})"` : ''}><b>${esc(r.name)}</b><span class="meta">${esc(ROOM_TYPES[r.type] || r.type)} · free${(r.photos || []).length > 1 ? ' · 📷 ' + r.photos.length : ''}</span></button>`;
     const over = new Date(s.check_out_due) < new Date(), o = s.order_id && S.get('orders', s.order_id);
     return `<button class="tbl busy${over ? ' late' : ''}" data-act="rm_stay" data-id="${s.id}"><b>${esc(r.name)}</b>
       <span><span class="amt">${esc(s.guest_name)}</span><br><span class="meta">${over ? 'OVERDUE · ' : 'until '}${new Date(s.check_out_due).toDateString() === new Date().toDateString() ? tm(s.check_out_due) : dtm(s.check_out_due)}${o && o.status === 'paid' ? ' · paid' : ''}</span></span></button>`;
@@ -37,18 +39,43 @@ export function vRooms() {
 }
 
 // ----- add / rename rooms (managers) -----
+let rPhotos = [];
+const MAXP = 6;
 acts.rm_edit = el => {
   const r = el.dataset.id ? S.get('rooms', el.dataset.id) : null;
+  rPhotos = [...((r && r.photos) || [])];
   openModal(`${mhead(r ? 'Edit ' + esc(r.name) : 'Add room')}
     <div class="grid2"><label class="f">Room name or number<input id="rm-name" value="${esc(r ? r.name : '')}" placeholder="Room 1" autofocus></label>
     <label class="f">Type<select id="rm-type">${Object.entries(ROOM_TYPES).map(([k, l]) => `<option value="${k}" ${(r ? r.type : 'AC') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <div class="row"><button class="btn pri" data-act="rm_save" data-id="${r ? r.id : ''}">Save</button>${r ? `<button class="btn danger" data-act="rm_del" data-id="${r.id}">Remove room</button>` : ''}</div>`);
+    <label class="f">What the room has (optional)<input id="rm-desc" value="${esc(r ? r.description || '' : '')}" placeholder="Queen bed, AC, flat-screen TV, hot shower, Wi-Fi"></label>
+    <label class="f">Photos (up to ${MAXP}) · the first one is the cover</label><div id="rm-ph" class="rgal">${phStrip()}</div>
+    <div class="row"><button class="btn pri" data-act="rm_save" data-id="${r ? r.id : ''}">Save</button>${r ? `<button class="btn danger" data-act="rm_del" data-id="${r.id}">Remove room</button>` : ''}</div>`, { wide: true });
 };
+const phStrip = () => rPhotos.map((p, i) => `<div class="rth" style="background-image:url(${p})">${i ? `<button class="rcov" data-act="rm_phcover" data-i="${i}" title="Make cover">★</button>` : '<span class="rcov on">Cover</span>'}<button class="pdel" data-act="rm_phdel" data-i="${i}" aria-label="Remove photo">✕</button></div>`).join('') +
+  (rPhotos.length < MAXP ? `<label class="rth radd"><input type="file" accept="image/*" multiple data-in="rm_ph" style="display:none"><span>📷<br>Add photo</span></label>` : '');
+inputs.rm_ph = async (el, ev) => {
+  if (ev && ev.type !== 'change') return;
+  const files = [...el.files].slice(0, MAXP - rPhotos.length);
+  for (const f of files) { try { rPhotos.push(await readPhoto(f, 800, 600, 0.7)); } catch (e) { toast(e.message); } }
+  $('#rm-ph').innerHTML = phStrip();
+};
+acts.rm_phdel = el => { rPhotos.splice(Number(el.dataset.i), 1); $('#rm-ph').innerHTML = phStrip(); };
+acts.rm_phcover = el => { const [p] = rPhotos.splice(Number(el.dataset.i), 1); rPhotos.unshift(p); $('#rm-ph').innerHTML = phStrip(); };
 acts.rm_save = el => {
   const r = el.dataset.id ? S.get('rooms', el.dataset.id) : null, name = $('#rm-name').value.trim();
   if (!name) return toast('Enter the room name');
-  S.save('rooms', Object.assign(r || { active: true }, { name, type: $('#rm-type').value }));
+  const had = r ? (r.photos || []).length : 0;
+  S.save('rooms', Object.assign(r || { active: true }, { name, type: $('#rm-type').value, description: $('#rm-desc').value.trim() || null, photos: rPhotos }));
+  if (rPhotos.length !== had) M.log('Changed room photos', name + ' · ' + rPhotos.length + ' photo(s)');
   closeModal(); render();
+};
+// Full-screen photos to show a guest before check-in.
+acts.rm_gallery = el => {
+  const r = S.get('rooms', el.dataset.id), i = Number(el.dataset.i || 0), P = r.photos || [];
+  openModal(`${mhead(esc(r.name) + ' · ' + esc(ROOM_TYPES[r.type] || r.type))}
+    <div class="rbig" style="background-image:url(${P[i]})">${P.length > 1 ? `<button class="rnav l" data-act="rm_gallery" data-id="${r.id}" data-i="${(i - 1 + P.length) % P.length}">‹</button><button class="rnav r" data-act="rm_gallery" data-id="${r.id}" data-i="${(i + 1) % P.length}">›</button><span class="rcount">${i + 1} / ${P.length}</span>` : ''}</div>
+    ${r.description ? `<p style="margin:10px 0 0">${esc(r.description)}</p>` : ''}
+    <div class="row" style="margin-top:12px">${activeStay(r.id) ? '' : `<button class="btn go block" data-act="rm_in" data-id="${r.id}">Check in to this room</button>`}</div>`, { wide: true });
 };
 acts.rm_del = async el => {
   const r = S.get('rooms', el.dataset.id);
@@ -64,7 +91,8 @@ function drawIn() {
   const r = S.get('rooms', ci.roomId), it = roomItem(r.type, ci.mode);
   const total = it ? it.price * ci.qty : 0;
   openModal(`${mhead('Check in · ' + esc(r.name))}
-    <p class="mut" style="margin-top:0">${esc(ROOM_TYPES[r.type] || r.type)}${M.isMgr(A.user) ? ` · <a href="#" data-act="rm_edit" data-id="${r.id}">edit room</a>` : ''}</p>
+    ${(r.photos || []).length ? `<div class="rstrip">${r.photos.map((p, i) => `<button class="rth" style="background-image:url(${p})" data-act="rm_gallery" data-id="${r.id}" data-i="${i}" aria-label="Show photo ${i + 1}"></button>`).join('')}</div>` : ''}
+    <p class="mut" style="margin-top:0">${esc(ROOM_TYPES[r.type] || r.type)}${r.description ? ' · ' + esc(r.description) : ''}${M.isMgr(A.user) ? ` · <a href="#" data-act="rm_edit" data-id="${r.id}">${(r.photos || []).length ? 'edit room' : 'edit room / add photos'}</a>` : ''}</p>
     <div class="grid2"><label class="f">Guest name<input id="ci-name" value="${esc(ci.name || '')}" autofocus></label>
     <label class="f">Phone<input id="ci-phone" type="tel" value="${esc(ci.phone || '')}"></label></div>
     <div class="chips" style="margin-bottom:12px">${Object.entries(MODES).map(([k, l]) => `<button class="chip${ci.mode === k ? ' on' : ''}" data-act="ci_mode" data-v="${k}">${l === 'hourly' ? 'By the hour' : 'By the day'}</button>`).join('')}</div>

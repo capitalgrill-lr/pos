@@ -146,14 +146,35 @@ acts.tt_del = async el => {
 
 // ---------- menu ----------
 let mArea = 'Food';
+let photoMode = false;
+acts.mn_photos = () => { photoMode = !photoMode; render(); };
+// Quick photo mode: every item as a big tile; tap a tile to take or choose its picture.
+function photoGrid(items, cats) {
+  const done = items.filter(m => m.image).length;
+  return `<div class="info">Tap a box to take a photo with the camera or choose one from the gallery. It saves at once and shows on the online / QR menu. ${done} of ${items.length} ${esc(mArea.toLowerCase())} items have a photo.</div>
+    ${[...cats, { id: null, name: 'Other' }].map(c => { const L = items.filter(m => c.id ? m.category_id === c.id : !cats.some(x => x.id === m.category_id)); return L.length ? `<div class="area-h"><h3>${esc(c.name)}</h3></div>
+      <div class="pgrid">${L.map(m => `<label class="ptile" style="${m.image ? `background-image:url(${m.image})` : ''}"><input type="file" accept="image/*" data-in="mn_pic" data-id="${m.id}" style="display:none">
+        ${m.image ? '' : '<span class="pcam">📷</span>'}<span class="pname">${esc(m.name)}</span>${m.image ? `<button class="pdel" data-act="mn_picdel" data-id="${m.id}" aria-label="Remove photo">✕</button>` : ''}</label>`).join('')}</div>` : ''; }).join('')}`;
+}
+inputs.mn_pic = async (el, ev) => {
+  if (ev && ev.type !== 'change') return;
+  const f = el.files[0], m = S.get('menu_items', el.dataset.id); if (!f || !m) return;
+  try { m.image = await readPhoto(f, 320, 320, 0.7); S.save('menu_items', m); M.log('Added a menu photo', m.name); toast('Photo saved · ' + m.name); render(); } catch (e) { toast(e.message); }
+};
+acts.mn_picdel = async (el, ev) => {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const m = S.get('menu_items', el.dataset.id);
+  if (!(await ask('Remove the photo?', esc(m.name), 'Remove', true))) return;
+  m.image = null; S.save('menu_items', m); render();
+};
 function menu() {
   const cats = S.all('categories', c => c.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const items = S.all('menu_items', m => m.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   return `<div class="page-h"><div class="chips">${M.AREAS.map(a => `<button class="chip${mArea === a ? ' on' : ''}" data-act="mn_area" data-v="${a}">${a}</button>`).join('')}</div>
-    <div class="row" style="flex:none"><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
-    ${cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
+    <div class="row" style="flex:none"><button class="btn${photoMode ? ' go' : ''}" data-act="mn_photos">${photoMode ? '✓ Done' : '📷 Add photos'}</button><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
+    ${photoMode ? photoGrid(items, cats) : cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
       <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}${m.special ? ' · special ' + money(m.special.price, m.currency) + ' ' + esc(m.special.from) + '–' + esc(m.special.to) : ''}${m.cost != null && Number(m.price) ? ' · food cost ' + Math.round(m.cost / m.price * 100) + '%' : ''}${m.online === false ? ' · not online' : ''}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
-    ${items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
+    ${!photoMode && items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
 }
 acts.mn_area = el => { mArea = el.dataset.v; render(); };
 acts.mn_cat = el => {
@@ -209,7 +230,7 @@ function costLine() {
 }
 inputs.mi_photo = async el => {
   const f = el.files[0]; if (!f) return;
-  try { mPhoto = await readPhoto(f, 240, 240, 0.68); const ph = $('#mi-ph'); ph.style.backgroundImage = `url(${mPhoto})`; ph.textContent = ''; } catch (e) { toast(e.message); }
+  try { mPhoto = await readPhoto(f, 320, 320, 0.7); const ph = $('#mi-ph'); ph.style.backgroundImage = `url(${mPhoto})`; ph.textContent = ''; } catch (e) { toast(e.message); }
 };
 acts.mi_nophoto = () => { mPhoto = null; const ph = $('#mi-ph'); ph.style.backgroundImage = ''; ph.textContent = '📷'; };
 acts.mn_save = el => {
@@ -233,7 +254,7 @@ function device() {
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
-    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database. Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the newest update file in the <b>supabase</b> folder on GitHub (update-4-sales-money-staff.sql), then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
+    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database. Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the newest update file in the <b>supabase</b> folder on GitHub, then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
     <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
     ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
