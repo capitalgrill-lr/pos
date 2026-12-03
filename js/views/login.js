@@ -1,6 +1,7 @@
 // Staff choose their name and type their PIN. Logging in also clocks them in.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import * as Y from '../sync.js';
 import { $, esc, toast, tm } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 
@@ -18,10 +19,36 @@ export function vLogin() {
     <p style="color:var(--warn);font-weight:700;text-align:center;min-height:20px;margin:-8px 0 8px">${esc(msg)}</p>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="lg_key" data-k="${n}">${n}</button>`).join('')}
     <button data-act="lg_key" data-k="del" aria-label="Delete">⌫</button><button data-act="lg_key" data-k="0">0</button><button data-act="lg_go" style="background:var(--pay);color:#fff;border-color:var(--pay);font-size:18px">Enter</button></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="lg_back">Back</button>${M.openShift(pick) ? '<button class="btn" data-act="lg_out">Clock out & leave</button>' : ''}</div></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="lg_back">Back</button><button class="btn ghost" data-act="lg_forgot">Forgot PIN?</button>${M.openShift(pick) ? '<button class="btn" data-act="lg_out">Clock out & leave</button>' : ''}</div></div></div>`;
 }
 
 acts.lg_pick = el => { pick = el.dataset.id; pin = ''; msg = ''; render(); };
+// ---------- forgotten PIN: confirm with the owner's email and password, then set a new PIN ----------
+acts.lg_forgot = () => {
+  const s = S.get('staff', pick); if (!s) return;
+  openModal(`${mhead('New PIN for ' + esc(s.name))}
+    <p class="mut" style="margin-top:0">To protect the business, a forgotten PIN can only be reset with the <b>owner login</b> (the email and password used to set up the app). Needs internet.${s.role !== 'owner' ? ' A manager can also change PINs in Settings → Staff.' : ''}</p>
+    <label class="f">Owner email<input id="fp-e" type="email" autocomplete="username" value="${esc((S.meta.account || {}).role === 'owner' ? S.meta.account.email || '' : '')}"></label>
+    <label class="f">Owner password<input id="fp-p" type="password" autocomplete="current-password"></label>
+    <div class="grid2"><label class="f">New PIN (4 to 6 numbers)<input id="fp-n" type="password" inputmode="numeric" maxlength="6"></label>
+    <label class="f">New PIN again<input id="fp-n2" type="password" inputmode="numeric" maxlength="6" data-enter="lg_forgotgo"></label></div>
+    <p id="fp-msg" class="small" style="color:var(--flame-d);min-height:1.2em"></p>
+    <button class="btn pri block lg" data-act="lg_forgotgo">Set new PIN</button>`);
+};
+acts.lg_forgotgo = async () => {
+  const s = S.get('staff', pick), say = t => { const m = $('#fp-msg'); if (m) m.textContent = t; };
+  const e = $('#fp-e').value.trim(), p = $('#fp-p').value, n = $('#fp-n').value.trim(), n2 = $('#fp-n2').value.trim();
+  if (!e || !p) return say('Enter the owner email and password');
+  if (!/^\d{4,6}$/.test(n)) return say('The new PIN must be 4 to 6 numbers');
+  if (n !== n2) return say('The two PINs are not the same');
+  for (const x of S.all('staff')) if (x.id !== s.id && await M.checkPin(x, n)) return say('Choose a different PIN');
+  if (!navigator.onLine) return say('No internet. Connect and try again.');
+  say('Checking…');
+  try { await Y.verifyOwner(e, p); } catch (err) { return say(err.message); }
+  Object.assign(s, await M.makePin(n)); S.ctx.actor = s.name; S.save('staff', s);
+  M.log('Reset a forgotten PIN', s.name + ' · confirmed with the owner login');
+  tries = 0; lockUntil = 0; closeModal(); toast('New PIN set for ' + s.name + '. Enter it now.'); pin = ''; msg = ''; render();
+};
 acts.lg_back = () => { pick = null; pin = ''; msg = ''; render(); };
 acts.lg_key = el => {
   const k = el.dataset.k;

@@ -25,6 +25,19 @@ export async function signIn(email, password) {
   if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message);
   return data;
 }
+// Check the owner's email and password without changing who this device is signed in as.
+// Used to reset a forgotten PIN. Needs internet.
+export async function verifyOwner(email, password) {
+  if (window.__MOCK_SB__) { const m = window.__MOCK_SB__; const r = await m.auth.signInWithPassword({ email, password }); if (r.error) throw new Error('Wrong email or password'); return 'owner'; }
+  if (!window.supabase) throw new Error('Not ready. Check the internet and try again.');
+  const tmp = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'cgpos-verify' } });
+  const { error } = await tmp.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message);
+  const { data: role } = await tmp.rpc('my_role');
+  try { await tmp.auth.signOut({ scope: 'local' }); } catch (e) {}
+  if (role !== 'owner') throw new Error('That is not the owner login.');
+  return role;
+}
 export async function signOut() { try { await client().auth.signOut(); } catch (e) { /* offline */ } }
 export async function rpc(fn, args) {
   const { data, error } = await client().rpc(fn, args || {});
