@@ -5,7 +5,7 @@ import * as M from './model.js';
 import { $, esc, icon, toast } from './util.js';
 import { A, acts, wire, setRender, render, modalOpen, closeModal } from './ui.js';
 import { needsSetup, vSetup } from './views/setup.js';
-import { vLogin } from './views/login.js';
+import { vLogin, shownName } from './views/login.js';
 import { vTables } from './views/tables.js';
 import { vOrder } from './views/order.js';
 import { vOrders } from './views/orders.js';
@@ -51,7 +51,7 @@ function shell(body) {
   const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0 };
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
-    <div class="who"><span class="av">${esc(u.name.slice(0, 1).toUpperCase())}</span><span class="nm">${esc(u.name)}</span></div>
+    <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
     <button class="btn" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
     <button class="btn" data-act="sh_out" title="End your shift">Clock out</button></header>
     <nav class="nav">${NAV.filter(n => n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${l}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>

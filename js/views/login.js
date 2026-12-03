@@ -2,24 +2,51 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import * as Y from '../sync.js';
-import { $, esc, toast, tm } from '../util.js';
+import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 
 let pick = null, pin = '', msg = '', tries = 0, lockUntil = 0;
 
+// A person's name for screens: never show an email address as a name.
+export const shownName = s => !s ? '' : /@/.test(s.name || '') ? (M.ROLES[s.role] || 'Staff') : s.name;
+const initials = s => shownName(s).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+const HUES = [12, 28, 160, 200, 260, 330, 45, 100];
+const hue = id => HUES[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+const avatar = (s, big) => s.photo ? `<img class="av-img${big ? ' big' : ''}" src="${s.photo}" alt="">` : `<span class="av-ini${big ? ' big' : ''}" style="--h:${hue(s.id)}">${esc(initials(s))}</span>`;
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const clock = () => { const d = new Date(); return { t: d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), d: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }; };
+setInterval(() => { const el = document.getElementById('lg-clock'); if (el) { const c = clock(); el.querySelector('b').textContent = c.t; el.querySelector('small').textContent = c.d; } }, 15000);
+
+function brandPanel() {
+  const c = clock(), dev = (S.meta.device || {}).name || '';
+  return `<aside class="lg-brand">
+    <img class="lg-logo" src="img/logo-hd.jpg" alt="${esc(M.bizName())}">
+    <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
+    <div class="lg-tag">Restaurant · Bar · Lounge · Guesthouse</div>
+    <div class="lg-clock" id="lg-clock"><b>${c.t}</b><small>${c.d}</small></div>
+    <div class="lg-foot"><span class="lg-dev">${icon('settings')} ${esc(dev)}</span>
+      <span class="lg-bc"><img src="img/bailey-hd.jpg" alt=""> Bailey Caters · catering & events</span></div>
+  </aside>`;
+}
+
 export function vLogin() {
-  const staff = M.loginStaff();
-  if (!pick) return `<div class="login"><img src="img/logo.jpg" alt="Capital Grill"><h1>Who is working?</h1>
-    <p class="sub">${esc(M.bizName())} · ${esc((S.meta.device || {}).name || '')}</p>
-    <div class="scanbar"><input id="lg-id" placeholder="Scan or type your ID number (CG-0001)" autocomplete="off" data-enter="lg_idgo">${'BarcodeDetector' in window ? '<button class="btn" data-act="lg_cam">📷 Scan card</button>' : ''}<button class="btn" data-act="lg_idgo">Go</button></div>
-    <div class="staffgrid">${staff.map(s => `<button data-act="lg_pick" data-id="${s.id}">${esc(s.name)}<small>${M.ROLES[s.role] || s.role}</small>${M.openShift(s.id) ? '<span class="dot">● at work</span>' : ''}</button>`).join('')}</div></div>`;
+  const staff = M.loginStaff().sort((a, b) => (!!M.openShift(b.id) - !!M.openShift(a.id)) || shownName(a).localeCompare(shownName(b)));
+  if (!pick) return `<div class="lg">${brandPanel()}<main class="lg-main"><div class="lg-card">
+    <p class="lg-hi">${greet()} 👋</p><h1>Who is working?</h1><p class="lg-sub">Tap your name, or scan your staff ID card.</p>
+    <div class="lg-scan">${icon('id')}<input id="lg-id" placeholder="Scan or type ID number, e.g. CG-0002" autocomplete="off" data-enter="lg_idgo">
+      ${'BarcodeDetector' in window ? '<button class="lg-camb" data-act="lg_cam" title="Scan with camera" aria-label="Scan ID card with camera">📷</button>' : ''}<button class="lg-go" data-act="lg_idgo">Go</button></div>
+    <div class="lg-grid">${staff.map(s => `<button class="lg-person" data-act="lg_pick" data-id="${s.id}">${avatar(s)}
+      <span class="lg-pn">${esc(shownName(s))}</span><span class="lg-role">${esc(M.ROLES[s.role] || s.role)}</span>${M.openShift(s.id) ? '<span class="lg-on">● at work</span>' : ''}</button>`).join('') || '<p class="lg-sub">No staff yet.</p>'}</div>
+  </div></main></div>`;
   const s = S.get('staff', pick);
-  return `<div class="login">${s && s.photo ? `<img src="${s.photo}" alt="" style="width:96px;height:120px;object-fit:cover;border-radius:14px;border:3px solid var(--flame)">` : '<img src="img/logo.jpg" alt="Capital Grill">'}<h1>Hello, ${esc(s ? s.name : '')}</h1><p class="sub">${s && s.staff_no ? esc(s.staff_no) + ' · ' : ''}Enter your PIN</p>
-    <div class="panel"><div class="pinbox">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
-    <p style="color:var(--warn);font-weight:700;text-align:center;min-height:20px;margin:-8px 0 8px">${esc(msg)}</p>
+  return `<div class="lg">${brandPanel()}<main class="lg-main"><div class="lg-card lg-pin">
+    ${avatar(s, true)}<h1>Hello, ${esc(shownName(s))}</h1><p class="lg-sub">${esc(M.ROLES[s.role] || '')}${s.staff_no ? ' · ' + esc(s.staff_no) : ''}${M.openShift(s.id) ? ' · <span class="lg-on">at work</span>' : ''}</p>
+    <div class="pinbox">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
+    <p class="lg-msg">${esc(msg) || 'Enter your PIN'}</p>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="lg_key" data-k="${n}">${n}</button>`).join('')}
-    <button data-act="lg_key" data-k="del" aria-label="Delete">⌫</button><button data-act="lg_key" data-k="0">0</button><button data-act="lg_go" style="background:var(--pay);color:#fff;border-color:var(--pay);font-size:18px">Enter</button></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="lg_back">Back</button><button class="btn ghost" data-act="lg_forgot">Forgot PIN?</button>${M.openShift(pick) ? '<button class="btn" data-act="lg_out">Clock out & leave</button>' : ''}</div></div></div>`;
+      <button data-act="lg_key" data-k="del" aria-label="Delete" class="k-del">⌫</button><button data-act="lg_key" data-k="0">0</button><button data-act="lg_go" class="k-go" aria-label="Enter">➜</button></div>
+    <div class="lg-links"><button data-act="lg_back">‹ Back</button><button data-act="lg_forgot">Forgot PIN?</button>${M.openShift(pick) ? '<button data-act="lg_out">Clock out & leave</button>' : ''}</div>
+  </div></main></div>`;
 }
 
 acts.lg_pick = el => { pick = el.dataset.id; pin = ''; msg = ''; render(); };
@@ -67,16 +94,17 @@ async function verify() {
 acts.lg_go = async () => {
   const s = await verify(); if (!s) return;
   pick = null; pin = ''; A.user = s; S.ctx.actor = s.name;
+  if (/@/.test(s.name || '')) setTimeout(() => askName(s), 300);
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
   try { localStorage.setItem('cgpos-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
   A.view = s.role === 'kitchen' || s.role === 'bar' ? 'kitchen' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : 'tables';
-  toast('Welcome, ' + s.name + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
+  toast('Welcome, ' + shownName(s) + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
 };
 acts.lg_out = async () => {
   const s = await verify(); if (!s) return;
-  M.clockOut(s); toast(s.name + ' clocked out. Goodbye!'); pick = null; pin = ''; render();
+  M.clockOut(s); toast(shownName(s) + ' clocked out. Goodbye!'); pick = null; pin = ''; render();
 };
 // ---------- ID card: barcode scanner, phone camera, or typing the number ----------
 function byCard(code) {
@@ -107,7 +135,7 @@ acts.lg_cam = async () => {
 // Physical keyboard and USB/Bluetooth barcode scanners (they type the code fast, then Enter).
 let buf = '', lastKey = 0;
 addEventListener('keydown', e => {
-  if (A.user || document.querySelector('#modal .ov') || !document.querySelector('.login .staffgrid, .login .keypad')) return;
+  if (A.user || document.querySelector('#modal .ov') || !document.querySelector('.lg .lg-grid, .lg .keypad')) return;
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'lg-id') return;
   const now = Date.now();
   if (e.key.length === 1) { if (now - lastKey > 120) buf = ''; buf += e.key; lastKey = now; }
@@ -119,3 +147,13 @@ addEventListener('keydown', e => {
   else if (e.key === 'Backspace') acts.lg_key({ dataset: { k: 'del' } });
   else if (e.key === 'Enter') acts.lg_go();
 });
+
+// The profile name is an email (set up that way by mistake): ask for the real name once.
+function askName(s) {
+  openModal(`${mhead('What is your name?')}<p class="mut" style="margin-top:0">Your profile shows an email address instead of your name. Your name appears on receipts, reports and the activity record.</p>
+    <label class="f">Full name<input id="an-n" autofocus placeholder="e.g. Hawa Kamara" data-enter="lg_namego"></label><button class="btn pri block lg" data-act="lg_namego" data-id="${s.id}">Save my name</button>`);
+}
+acts.lg_namego = () => {
+  const n = ($('#an-n') || {}).value?.trim(); if (!n || /@/.test(n)) return toast('Type your name (not an email)');
+  const s = S.get('staff', A.user.id); s.name = n; S.save('staff', s); A.user = s; S.ctx.actor = n; M.log('Changed own name', n); closeModal(); toast('Thank you, ' + n); render();
+};
