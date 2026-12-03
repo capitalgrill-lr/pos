@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Book a table · Capital Grill</title>
+<meta name="description" content="Book a table at Capital Grill.">
+<meta name="theme-color" content="#0b0807">
+<link rel="icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--gold:#f2b040;--pay:#11865a;--bg:#f6f1ec}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
+  .hero{background:radial-gradient(700px 420px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:26px 20px 66px;text-align:center;position:relative}
+  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--flame),var(--gold))}
+  .hero img{width:104px;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+  .eyebrow{margin:16px 0 6px;color:var(--gold);font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+  h1{font-family:"Playfair Display",Georgia,serif;font-size:30px;line-height:1.15;margin:0}
+  .hero p{color:#e5d7c9;margin:10px auto 0;max-width:420px;font-size:15.5px;line-height:1.5}
+  main{max-width:520px;margin:-44px auto 0;padding:0 14px 40px;position:relative}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:22px 20px}
+  label{display:block;font-weight:700;font-size:14px;margin:0 0 14px}
+  input,select,textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #dccfc6;border-radius:12px;background:#fff;color:var(--ink);outline:0}
+  input:focus,select:focus,textarea:focus{border-color:var(--flame)}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .chips button{border:1.5px solid #dccfc6;background:#fff;border-radius:99px;padding:9px 14px;font:inherit;font-weight:800;cursor:pointer}
+  .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .cta{width:100%;border:0;border-radius:14px;padding:17px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+  .cta:disabled{opacity:.6}
+  .err{color:#b3261e;font-weight:700;min-height:20px;margin:4px 0 10px;text-align:center}
+  .center{text-align:center}.mut{color:var(--mut)}
+  .loading{padding:40px;text-align:center;color:var(--mut);font-weight:700}
+  footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 30px;line-height:1.6}
+</style>
+</head>
+<body>
+<header class="hero"><img src="img/logo-hd.jpg" alt="">
+  <div class="eyebrow">Table booking</div><h1>Reserve your table</h1>
+  <p>Birthdays, date nights, family dinners and meetings. Tell us when, and we confirm on WhatsApp.</p></header>
+<main><div class="card" id="box"><div class="loading">Loading…</div></div></main>
+<footer id="foot"></footer>
+<script src="vendor/supabase.js"></script>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = new URLSearchParams(location.search).get('b');
+const db = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const pad = n => String(n).padStart(2, '0');
+const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+let D = null, guests = 2;
+
+async function load() {
+  if (!B) return $('#box').innerHTML = '<p class="center">This link is not complete.</p>';
+  const { data } = await db.rpc('public_menu', { b: B });
+  D = data || { name: 'Capital Grill', online: {} };
+  document.title = 'Book a table · ' + D.name;
+  $('#foot').innerHTML = esc([D.name, D.address, D.phone && 'Tel ' + D.phone, D.online.hours].filter(Boolean).join(' · '));
+  if (!D.online.bookings) return $('#box').innerHTML = `<p class="center">Online booking is not open right now.${D.phone ? `<br><br>Please call us: <a href="tel:${esc(D.phone)}"><b>${esc(D.phone)}</b></a>` : ''}</p>`;
+  const me = JSON.parse(localStorage.getItem('cg-me') || '{}'), t = new Date(), max = new Date(Date.now() + 89 * 86400000);
+  $('#box').innerHTML = `<label>Your name<input id="b-name" value="${esc(me.name || '')}" autocomplete="name"></label>
+    <label>WhatsApp / phone number<input id="b-phone" type="tel" inputmode="tel" value="${esc(me.phone || '')}" placeholder="0777 123 456"></label>
+    <div class="row"><label>Date<input id="b-date" type="date" min="${dstr(t)}" max="${dstr(max)}" value="${dstr(t)}"></label>
+    <label>Time<input id="b-time" type="time" value="19:00" step="900"></label></div>
+    <label>How many people<div class="chips" id="b-g">${[1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map(n => `<button type="button" class="${n === guests ? 'on' : ''}" data-g="${n}">${n}${n === 20 ? '+' : ''}</button>`).join('')}</div></label>
+    <label>Occasion or request (optional)<input id="b-note" placeholder="Birthday, quiet corner, cake…"></label>
+    <div class="err" id="b-err"></div><button class="cta" id="b-go">Request my table</button>
+    <p class="mut center" style="font-size:13px;margin:12px 0 0">We confirm by WhatsApp. If plans change, just reply to our message.</p>`;
+}
+async function go() {
+  const g = id => $(id).value.trim(), err = t => { $('#b-err').textContent = t; };
+  const name = g('#b-name'), phone = g('#b-phone'), d = g('#b-date'), tm = g('#b-time');
+  if (name.length < 2 || phone.replace(/\D/g, '').length < 7) return err('Please type your name and phone number');
+  if (!d || !tm) return err('Choose the date and time');
+  const at = new Date(d + 'T' + tm);
+  if (at < Date.now()) return err('That time has passed. Choose a later time.');
+  localStorage.setItem('cg-me', JSON.stringify({ ...JSON.parse(localStorage.getItem('cg-me') || '{}'), name, phone }));
+  $('#b-go').disabled = true; $('#b-go').textContent = 'Sending…';
+  const { error } = await db.rpc('book_table', { b: B, p_name: name, p_phone: phone, p_at: at.toISOString(), p_guests: guests, p_note: g('#b-note') || null });
+  if (error) { $('#b-go').disabled = false; $('#b-go').textContent = 'Request my table'; return err(error.message.replace(/^.*?: /, '')); }
+  $('#box').innerHTML = `<div class="center"><div style="font-size:46px">📅</div><h2 style="font-family:'Playfair Display',Georgia,serif;margin:6px 0">Request sent!</h2>
+    <p>${esc(name.split(' ')[0])}, we have your request for <b>${guests} ${guests === 1 ? 'person' : 'people'}</b> on <b>${at.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</b>.</p>
+    <p class="mut">We will confirm on WhatsApp shortly.</p></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-g]'); if (b) { guests = Number(b.dataset.g); for (const x of document.querySelectorAll('[data-g]')) x.classList.toggle('on', x === b); return; }
+  if (e.target.id === 'b-go') go();
+});
+load();
+</script>
+</body>
+</html>

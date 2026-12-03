@@ -10,6 +10,7 @@ import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { sendMenu } from '../send.js';
 import * as K from '../pdfkit.js';
 import { eventMoney } from './events.js';
+import { vInsights } from './insights.js';
 
 // Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
@@ -69,6 +70,7 @@ export function summary(D) {
 const bars = (rows, fmt) => { const max = Math.max(1, ...rows.map(r => r[1])); return `<div class="bars">${rows.map(([k, v]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bt"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><b class="num">${fmt(v)}</b></div>`).join('')}</div>`; };
 
 export function vDash() {
+  if (tab === 'insights') return `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · insights & trends</span></div></div>${tabChips()}${vInsights()}`;
   const D = days(), s = summary(D), r = M.rate();
   const open = S.all('orders', o => o.status === 'open'), openU = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
   const owed = S.all('documents', d => d.type === 'invoice' && d.status !== 'Cancelled').reduce((a, d) => { const t = docTotals(d); return a + (d.currency === 'LRD' ? t.balance / r : t.balance); }, 0);
@@ -76,7 +78,7 @@ export function vDash() {
   const rooms = S.all('rooms', x => x.active !== false), inRooms = S.all('stays', x => !x.checked_out_at);
   const head = `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · L$${r} = $1 · updates live</span></div><button class="btn" data-act="db_pdf">Report PDF</button></div>
     <div class="chips" style="margin-bottom:10px">${PERIODS.map(([k, l]) => `<button class="chip${period === k ? ' on' : ''}" data-act="db_p" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['staff', 'Staff & attendance'], ['activity', 'Activity']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="db_t" data-v="${k}">${l}</button>`).join('')}</div>`;
+    ${tabChips()}`;
   const closed = S.all('cash_counts', c => c.closed_at && D.includes(c.day)).sort((a, b) => b.day.localeCompare(a.day));
   const head2 = head + closed.map(c => `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>✓ Day <b>${esc(c.day)}</b> closed by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}${c.counted_usd != null ? ` · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)}` : ''}${c.note ? ' · ' + esc(c.note) : ''}</span><button class="btn sm" data-act="db_dayrep" data-v="${c.day}">Report</button></div>`).join('');
   if (tab === 'staff') return head2 + staffTab(s, atWork);
@@ -119,6 +121,7 @@ function activityTab(s) {
 
 acts.db_dayrep = el => sendReport([el.dataset.v]);
 acts.db_p = el => { period = el.dataset.v; render(); };
+const tabChips = () => `<div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['insights', 'Insights & trends'], ['staff', 'Staff & attendance'], ['activity', 'Activity']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="db_t" data-v="${k}">${l}</button>`).join('')}</div>`;
 acts.db_t = el => { tab = el.dataset.v; render(); };
 inputs.db_who = el => { who = el.value; render(); };
 

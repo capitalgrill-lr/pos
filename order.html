@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Order · Capital Grill</title>
+<meta name="description" content="See the Capital Grill menu and order from your table, for takeaway or delivery.">
+<meta name="theme-color" content="#0b0807">
+<link rel="icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--flame-d:#a92b17;--gold:#f2b040;--pay:#11865a;--bg:#f6f1ec}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;padding-bottom:110px}
+  button{font:inherit;cursor:pointer;color:inherit}
+  .hero{background:radial-gradient(700px 380px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:18px 16px 22px;position:relative}
+  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--flame),var(--gold))}
+  .top{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+  .top img{width:64px;border-radius:12px}
+  .top h1{font-family:"Playfair Display",Georgia,serif;font-size:24px;margin:0}
+  .top p{margin:2px 0 0;color:#e5d7c9;font-size:13.5px}
+  .modes{display:flex;gap:8px;max-width:760px;margin:14px auto 0}
+  .modes button{flex:1;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;border-radius:12px;padding:11px;font-weight:800}
+  .modes button.on{background:#fff;color:var(--ink);border-color:#fff}
+  .where{max-width:760px;margin:14px auto 0;background:rgba(242,176,64,.14);border:1px solid rgba(242,176,64,.45);color:#ffd88a;font-weight:800;padding:10px 14px;border-radius:12px;text-align:center}
+  .wrap{max-width:760px;margin:0 auto;padding:0 12px}
+  .cats{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+  .cats::-webkit-scrollbar{display:none}
+  .cats button{flex:none;border:1.5px solid #dccfc6;background:#fff;border-radius:99px;padding:8px 15px;font-weight:800;font-size:14px}
+  .cats button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  h2{font-size:18px;margin:18px 2px 10px}
+  .items{display:grid;gap:10px}
+  .item{display:flex;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 2px 10px rgba(30,15,10,.05);align-items:center}
+  .item .ph{flex:none;width:84px;height:84px;border-radius:12px;background:#f1e9e3 center/cover;display:grid;place-items:center;font-size:30px}
+  .item .tx{flex:1;min-width:0}
+  .item b{display:block;font-size:16px}
+  .item .d{color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .item .p{margin-top:6px;font-weight:800;color:var(--flame-d)}
+  .item .p s{color:var(--mut);font-weight:600;margin-right:4px}
+  .hh{display:inline-block;background:#fff1d6;color:#8a5a08;border-radius:99px;padding:1px 8px;font-size:11.5px;font-weight:800;margin-left:6px}
+  .qty{flex:none;display:flex;align-items:center;gap:6px}
+  .qty button{width:38px;height:38px;border-radius:12px;border:0;background:var(--flame);color:#fff;font-size:22px;font-weight:800;line-height:1}
+  .qty button.m{background:#f3e7e2;color:var(--ink)}
+  .qty span{min-width:20px;text-align:center;font-weight:800}
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);z-index:10}
+  .bar button{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:736px;margin:0 auto;border:0;border-radius:16px;padding:17px 18px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font-weight:800;font-size:17px;box-shadow:0 10px 24px rgba(169,43,23,.35)}
+  .ov{position:fixed;inset:0;background:rgba(20,10,8,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .sheet{background:#fff;width:100%;max-width:620px;max-height:92dvh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .sheet h3{margin:0 0 10px;font-size:20px}
+  .line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .line small{color:var(--mut)}
+  .tot{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin:12px 0 4px}
+  label{display:block;font-weight:700;font-size:14px;margin:12px 0 0}
+  input,select,textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:12px 13px;border:1.5px solid #dccfc6;border-radius:12px;background:#fff;color:var(--ink);outline:0}
+  input:focus,select:focus,textarea:focus{border-color:var(--flame)}
+  .cta{width:100%;border:0;border-radius:14px;padding:16px;margin-top:16px;background:var(--pay);color:#fff;font-size:17px;font-weight:800}
+  .cta:disabled{opacity:.6}
+  .ghost{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:13px;margin-top:10px;font-weight:800}
+  .err{color:#b3261e;font-weight:700;min-height:20px;margin-top:10px;text-align:center}
+  .info{background:#fff8ea;border:1px solid #f1d79a;color:#6b4a0e;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px;line-height:1.45}
+  .done{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:24px 18px;margin:18px auto;text-align:center;max-width:520px}
+  .done .big{font-size:44px}
+  .done h3{font-family:"Playfair Display",Georgia,serif;font-size:26px;margin:6px 0}
+  .track{display:flex;justify-content:space-between;margin:20px 0 6px;position:relative}
+  .track:before{content:"";position:absolute;left:8%;right:8%;top:15px;height:3px;background:#eadfd8}
+  .track div{position:relative;flex:1;font-size:12px;font-weight:700;color:var(--mut)}
+  .track i{display:block;width:32px;height:32px;border-radius:50%;margin:0 auto 6px;background:#eadfd8;display:grid;place-items:center;font-style:normal;color:#fff;font-size:15px}
+  .track .on{color:var(--ink)}.track .on i{background:var(--pay)}
+  .loading{padding:50px;text-align:center;color:var(--mut);font-weight:700}
+  .closed{background:#fff;border-radius:18px;padding:24px;text-align:center;margin-top:18px}
+  footer{text-align:center;color:var(--mut);font-size:12.5px;padding:24px 16px}
+</style>
+</head>
+<body>
+<header class="hero"><div class="top"><img src="img/logo-hd.jpg" alt=""><div><h1 id="bn">Capital Grill</h1><p id="sub">Restaurant · Bar · Lounge · Guesthouse</p></div></div>
+  <div id="modes"></div></header>
+<div class="wrap" id="app"><div class="loading">Loading the menu…</div></div>
+<div id="bar"></div><div id="ov"></div>
+<footer id="foot"></footer>
+
+<script src="vendor/supabase.js"></script>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = v => '$' + Number(v || 0).toFixed(2), lrd = v => 'L$' + Math.round(v || 0).toLocaleString('en-US');
+const money = (v, c) => c === 'LRD' ? lrd(v) : usd(v);
+const q = new URLSearchParams(location.search), B = q.get('b'), T = q.get('t');
+const db = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+let D = null, mode = T ? 'table' : 'takeaway', cat = '', cart = {}, notes = {};
+const KEY = 'cg-order-' + B;
+
+function special(m) {
+  const sp = m.special; if (!sp || sp.price == null || sp.price === '') return null;
+  const d = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  if (hm < (sp.from || '00:00') || hm > (sp.to || '23:59')) return null;
+  if (sp.days && sp.days.length && !sp.days.includes(d.getDay())) return null;
+  return Number(sp.price);
+}
+const price = m => { const s = special(m); return s == null ? Number(m.price) : s; };
+const item = id => D.items.find(i => i.id === id);
+function totals() {
+  let u = 0, l = 0, n = 0;
+  for (const [id, k] of Object.entries(cart)) { const m = item(id); if (!m) continue; n += k; if (m.currency === 'LRD') l += k * price(m); else u += k * price(m); }
+  let fee = 0;
+  if (mode === 'delivery') { const a = (D.online.areas || []).find(a => a.name === ($('#o-area') || {}).value); fee = a ? Number(a.fee) : 0; }
+  const all = u + fee + l / D.rate;
+  return { n, usd: all, lrd: all * D.rate, fee };
+}
+
+async function load() {
+  if (!B) return $('#app').innerHTML = '<div class="closed">This link is not complete. Please scan the QR code again.</div>';
+  const last = JSON.parse(localStorage.getItem(KEY) || 'null');
+  const { data, error } = await db.rpc('public_menu', { b: B });
+  if (error || !data) return $('#app').innerHTML = '<div class="closed">Could not load the menu. Check your internet and try again.<br><br><button class="ghost" onclick="location.reload()">Try again</button></div>';
+  D = data; D.rate = Number(D.rate) || 160;
+  $('#bn').textContent = D.name; document.title = 'Order · ' + D.name;
+  $('#foot').innerHTML = esc([D.address, D.phone && 'Tel ' + D.phone, D.online.hours].filter(Boolean).join(' · '));
+  if (last && last.id && Date.now() - last.at < 4 * 3600000 && !q.has('new')) return track(last);
+  draw();
+}
+function draw() {
+  const o = D.online || {}, table = T && (D.tables || []).find(t => t.id === T);
+  if (!o.enabled) { $('#modes').innerHTML = ''; $('#app').innerHTML = `<div class="closed"><div style="font-size:40px">🕒</div><h2>We are not taking online orders right now</h2><p>${esc(o.hours || '')}</p>${D.phone ? `<p>Call us: <a href="tel:${esc(D.phone)}">${esc(D.phone)}</a></p>` : ''}</div>` + menuHtml(false); $('#bar').innerHTML = ''; return; }
+  if (T && !table) { $('#app').innerHTML = '<div class="closed">This table code is not valid any more. Please ask a server.</div>'; return; }
+  const ms = [o.takeaway && ['takeaway', '🥡 Takeaway'], o.delivery && ['delivery', '🛵 Delivery']].filter(Boolean);
+  if (!T && ms.length && !ms.some(m => m[0] === mode)) mode = ms[0][0];
+  $('#modes').innerHTML = T ? `<div class="where">🍽️ You are ordering for <b>${esc(table.name)}</b> · we bring it to your table</div>`
+    : ms.length ? `<div class="modes">${ms.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>${o.note ? `<div class="where">${esc(o.note)}</div>` : ''}` : '';
+  if (!T && !ms.length) { $('#app').innerHTML = '<div class="closed">Online orders are not open right now.</div>'; return; }
+  $('#app').innerHTML = menuHtml(true); drawBar();
+}
+function menuHtml(canOrder) {
+  const cats = D.categories.filter(c => D.items.some(i => i.category_id === c.id));
+  const show = cats.filter(c => !cat || c.id === cat);
+  return `<div class="cats"><button class="${!cat ? 'on' : ''}" data-cat="">All</button>${cats.map(c => `<button class="${cat === c.id ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>
+    ${show.map(c => `<h2>${esc(c.name)}</h2><div class="items">${D.items.filter(i => i.category_id === c.id).map(m => itemHtml(m, canOrder)).join('')}</div>`).join('')}`;
+}
+function itemHtml(m, canOrder) {
+  const s = special(m), k = cart[m.id] || 0;
+  return `<div class="item"><div class="ph" style="${m.image ? `background-image:url('${esc(m.image)}')` : ''}">${m.image ? '' : (m.area === 'Drinks' ? '🥤' : '🍽️')}</div>
+    <div class="tx"><b>${esc(m.name)}</b>${m.description ? `<div class="d">${esc(m.description)}</div>` : ''}
+    <div class="p">${s != null ? `<s>${money(m.price, m.currency)}</s>${money(s, m.currency)}<span class="hh">Special now</span>` : money(m.price, m.currency)}</div></div>
+    ${canOrder ? `<div class="qty">${k ? `<button class="m" data-dec="${m.id}" aria-label="One less">−</button><span>${k}</span>` : ''}<button data-inc="${m.id}" aria-label="Add">+</button></div>` : ''}</div>`;
+}
+function drawBar() {
+  const t = totals();
+  $('#bar').innerHTML = t.n ? `<div class="bar"><button data-cart="1"><span>🛒 ${t.n} item${t.n === 1 ? '' : 's'} · View order</span><span>${usd(t.usd)}</span></button></div>` : '';
+}
+function sheet() {
+  const o = D.online, t = totals(), ids = Object.keys(cart).filter(id => cart[id] > 0);
+  const saved = JSON.parse(localStorage.getItem('cg-me') || '{}');
+  $('#ov').innerHTML = `<div class="ov" data-close="1"><div class="sheet"><h3>Your order</h3>
+    ${ids.map(id => { const m = item(id); return `<div class="line"><span>${cart[id]} × ${esc(m.name)}<br><small>${notes[id] ? esc(notes[id]) : ''}</small></span><b>${money(cart[id] * price(m), m.currency)}</b></div>`; }).join('')}
+    ${mode === 'delivery' ? `<label>Delivery area<select id="o-area">${(o.areas || []).map(a => `<option value="${esc(a.name)}" ${saved.area === a.name ? 'selected' : ''}>${esc(a.name)} · ${usd(a.fee)} delivery</option>`).join('')}</select></label>
+      <label>Address and landmark<input id="o-addr" value="${esc(saved.addr || '')}" placeholder="Street, near which church / junction"></label>` : ''}
+    ${T ? '' : `<label>Your name<input id="o-name" value="${esc(saved.name || '')}" autocomplete="name"></label><label>WhatsApp / phone number<input id="o-phone" type="tel" inputmode="tel" value="${esc(saved.phone || '')}" placeholder="0777 123 456" autocomplete="tel"></label>`}
+    ${T ? `<label>Your name (optional)<input id="o-name" value="${esc(saved.name || '')}"></label>` : ''}
+    <label>Note for the kitchen (optional)<input id="o-note" placeholder="No pepper, extra ice, well done…"></label>
+    <div class="tot" id="o-tot"><span>Total</span><span>${usd(t.usd)} · ${lrd(t.lrd)}</span></div>
+    ${mode === 'delivery' ? `<div class="info">${o.pay_first ? 'Delivery orders are paid first by Orange Money or MTN MoMo. We send you the payment details on WhatsApp.' : 'Pay the rider when your food arrives, or by Orange Money / MoMo.'}</div>` : mode === 'takeaway' ? '<div class="info">Pay when you pick up your order.</div>' : '<div class="info">Pay at the end as usual. Your order goes to the staff to confirm.</div>'}
+    <div class="err" id="o-err"></div>
+    <button class="cta" id="o-go">Place order</button><button class="ghost" data-close="1">Add more</button></div></div>`;
+}
+async function place() {
+  const g = id => ($(id) || {}).value?.trim() || '';
+  const name = g('#o-name'), phone = g('#o-phone'), addr = g('#o-addr'), area = g('#o-area'), note = g('#o-note');
+  const err = t => { $('#o-err').textContent = t; };
+  if (!T && (name.length < 2 || phone.replace(/\D/g, '').length < 7)) return err('Please type your name and phone number');
+  if (mode === 'delivery' && addr.length < 4) return err('Please type the delivery address');
+  localStorage.setItem('cg-me', JSON.stringify({ name, phone, addr, area }));
+  $('#o-go').disabled = true; $('#o-go').textContent = 'Sending…';
+  const items = Object.entries(cart).filter(([, k]) => k > 0).map(([id, qty]) => ({ id, qty, note: notes[id] || null }));
+  const { data, error } = await db.rpc('place_order', { b: B, p_type: mode, p_table: T || null, p_name: name, p_phone: phone, p_address: addr || null, p_area: area || null, p_items: items, p_note: note || null });
+  if (error) { $('#o-go').disabled = false; $('#o-go').textContent = 'Place order'; return err(error.message.replace(/^.*?: /, '')); }
+  const last = { ...data, at: Date.now(), mode };
+  localStorage.setItem(KEY, JSON.stringify(last)); cart = {}; $('#ov').innerHTML = ''; $('#bar').innerHTML = '';
+  track(last);
+}
+let timer = null;
+async function track(last) {
+  $('#modes').innerHTML = ''; $('#bar').innerHTML = '';
+  const { data } = await db.rpc('order_status', { b: B, o: last.id });
+  const s = data || {}, os = s.online_status, k = s.kitchen || [];
+  const steps = last.mode === 'delivery' ? ['Sent', 'Confirmed', 'Cooking', 'On the way', 'Delivered'] : last.mode === 'takeaway' ? ['Sent', 'Confirmed', 'Cooking', 'Ready'] : ['Sent', 'Confirmed', 'Cooking', 'Ready'];
+  let at = 0;
+  if (os && os !== 'new') at = 1;
+  if (k.length && (os === 'accepted' || os === 'done')) at = 2;
+  if (k.length && k.every(x => x === 'ready' || x === 'served')) at = 3;
+  if (os === 'ready') at = 3; if (os === 'out') at = 3; if (os === 'delivered') at = steps.length - 1;
+  if (last.mode === 'delivery' && os === 'ready') at = 2;
+  const rejected = os === 'rejected', merged = os === 'merged';
+  if (merged) at = Math.max(at, 2);
+  $('#app').innerHTML = `<div class="done">${rejected ? `<div class="big">😔</div><h3>Sorry, we could not take this order</h3><p>Please ask a staff member${D.phone ? ' or call ' + esc(D.phone) : ''}.</p>`
+    : `<div class="big">${at >= steps.length - 1 ? '🎉' : '✅'}</div><h3>${at === 0 ? 'Order sent!' : at >= steps.length - 1 ? (last.mode === 'table' ? 'Your order is ready' : last.mode === 'takeaway' ? 'Ready for pickup!' : 'Delivered. Enjoy!') : 'We are on it'}</h3>
+      <p>Order <b>${esc(last.number)}</b> · ${usd(last.total_usd)} · ${lrd(last.total_lrd)}</p>
+      <div class="track">${steps.map((t, i) => `<div class="${i <= at ? 'on' : ''}"><i>${i <= at ? '✓' : i + 1}</i>${t}</div>`).join('')}</div>
+      <p style="color:var(--mut);font-size:14px">${at === 0 ? 'Waiting for the restaurant to confirm. This page updates by itself.' : last.mode === 'table' ? 'We bring it to your table.' : 'We also message you on WhatsApp.'}</p>`}
+    <button class="ghost" id="o-again">Order something else</button></div>`;
+  clearTimeout(timer);
+  if (!rejected && at < steps.length - 1) timer = setTimeout(() => track(last), 10000);
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-inc],[data-dec],[data-cat],[data-mode],[data-cart],[data-close],#o-go,#o-again'); if (!t) return;
+  if (t.dataset.inc) { cart[t.dataset.inc] = (cart[t.dataset.inc] || 0) + 1; refreshItem(t.dataset.inc); }
+  else if (t.dataset.dec) { cart[t.dataset.dec] = Math.max(0, (cart[t.dataset.dec] || 0) - 1); refreshItem(t.dataset.dec); }
+  else if (t.dataset.cat !== undefined) { cat = t.dataset.cat; draw(); }
+  else if (t.dataset.mode) { mode = t.dataset.mode; draw(); }
+  else if (t.dataset.cart) sheet();
+  else if (t.dataset.close) { if (e.target === t || t.tagName === 'BUTTON') $('#ov').innerHTML = ''; }
+  else if (t.id === 'o-go') place();
+  else if (t.id === 'o-again') { clearTimeout(timer); localStorage.removeItem(KEY); draw(); scrollTo(0, 0); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'o-area') { const t = totals(); $('#o-tot').innerHTML = `<span>Total</span><span>${usd(t.usd)} · ${lrd(t.lrd)}</span>`; } });
+function refreshItem(id) {
+  const m = item(id), els = [...document.querySelectorAll('.item')].filter(el => el.querySelector(`[data-inc="${id}"]`));
+  for (const el of els) el.outerHTML = itemHtml(m, true);
+  drawBar();
+}
+load();
+</script>
+</body>
+</html>

@@ -340,7 +340,7 @@ export function qrSvg(text, size = 160) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (dark(r, c)) d += `M${c} ${r}h1v1h-1z`;
   return `<svg width="${size}" height="${size}" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
-function drawQr(P, text, x, y, size) {
+export function drawQr(P, text, x, y, size) {
   const { n, dark } = qrMatrix(text), m = size / n;
   P.setFillColor(255, 255, 255); P.rect(x - 3, y - 3, size + 6, size + 6, 'F'); P.setFillColor(0, 0, 0);
   for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (dark(r, c)) { let e = c; while (e < n && dark(r, e)) e++; P.rect(x + c * m, y + r * m, (e - c) * m + 0.02, m + 0.02, 'F'); c = e; } else c++; } }

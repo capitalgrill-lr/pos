@@ -9,6 +9,7 @@ import { receiptA4 } from '../pdfkit.js';
 import { redeem, unredeem } from './club.js';
 import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
+import { shiftId, canCharge } from './shifts.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -17,6 +18,7 @@ const METHODS = [
   { k: 'momo', label: 'MTN MoMo', method: 'MTN MoMo' },
   { k: 'card', label: 'Card', method: 'Card' },
   { k: 'bank', label: 'Bank', method: 'Bank transfer' },
+  { k: 'account', label: 'On account', method: 'Account', cur: 'USD' },
 ];
 let P = null;   // { orderId, m, cur, list: [...] }
 
@@ -50,6 +52,7 @@ function draw() {
     <div class="methods">${METHODS.map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
     ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
+    ${m.method === 'Account' ? `<div class="info">The customer pays later. It is added to their account (Money → Customer accounts).</div>` : ''}
     ${m.method === 'MTN MoMo' ? `<div class="info">Merchant number <b>${esc(st.momo)}</b> · guest dials <b>*156*3#</b> or scans the MoMoPay QR.</div>` : ''}
     <label class="f">${cash ? 'Cash received' : 'Amount received'} (${cur === 'LRD' ? 'L$' : 'US$'})<input id="py-amt" type="number" inputmode="decimal" min="0" step="${cur === 'LRD' ? 1 : 0.01}" autofocus data-enter="py_add"></label>
     <div class="chips" style="margin:-4px 0 12px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? 'Exact ' : ''}${money(v, cur)}</button>`).join('')}</div>
@@ -72,6 +75,14 @@ acts.py_add = () => {
   const msg = t => { $('#py-msg').textContent = t; };
   if (isNaN(a) || a <= 0) return msg('Enter the amount received');
   if (['Orange Money', 'MTN MoMo', 'Bank transfer'].includes(m.method) && ref.length < 3) return msg('Enter the transaction ID');
+  if (m.method === 'Account') {
+    const c = s.o.customer_id && S.get('customers', s.o.customer_id);
+    if (!c) return msg('Link the customer first (box above)');
+    const k = canCharge(c, a);
+    if (!k.lim) return msg(c.name + ' has no credit limit. Set one in Customers first.');
+    if (!k.ok) return msg(`Over the limit: owes ${usd(k.bal)} of ${usd(k.lim)}.`);
+    if (a > due + 1e-9) return msg('That is more than the bill.');
+  }
   if (a > due + 1e-9) {
     if (m.method !== 'Cash') return msg('That is more than the bill. Check the amount.');
     // Cash with change: ask which currency the change is given in.
@@ -149,7 +160,7 @@ acts.py_pts = () => {
 function finish() {
   const s = state(), o = s.o, now = nowIso();
   if (!s.done) return;
-  for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number });
+  for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null });
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
   stockForOrder(o, -1); addPoints(o, 1);

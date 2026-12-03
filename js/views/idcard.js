@@ -14,15 +14,15 @@ export function nextStaffNo() {
 export function ensureStaffNo(st) { if (!st.staff_no) st.staff_no = nextStaffNo(); return st; }
 
 // ---------- photo: taken with the phone camera or chosen from the gallery, made small ----------
-export function readPhoto(file) {
+export function readPhoto(file, W = 300, H = 375, quality = 0.8) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const W = 300, H = 375, c = document.createElement('canvas'); c.width = W; c.height = H;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
       const r = Math.max(W / img.width, H / img.height), w = img.width * r, h = img.height * r;
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
       g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8));
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read that picture')); };
     img.src = url;

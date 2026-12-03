@@ -19,6 +19,8 @@ import { vStock, lowStock } from './views/stock.js';
 import { vCustomers } from './views/customers.js';
 import { vEvents, vTeam } from './views/events.js';
 import { vClub, followUps } from './views/club.js';
+import { vOnline, onlineCount, newOrders } from './views/online.js';
+import { vTeam as vStaffPage } from './views/team.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -27,6 +29,7 @@ const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), 
 const NAV = [
   ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
   ['tables', 'Tables', 'tables', floor],
+  ['online', 'Online orders', 'online', till],
   ['orders', 'Bills', 'orders', floor],
   ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', () => true],
@@ -35,6 +38,7 @@ const NAV = [
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
+  ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
 const allowed = (u, v) => v === 'order' ? floor(u) : (NAV.find(n => n[0] === v) || [, , , () => false])[3](u);
@@ -50,7 +54,7 @@ function shell(body) {
   const u = A.user, open = S.all('orders', o => o.status === 'open').length;
   const newK = S.all('kitchen_tickets', k => k.status === 'new' && (u.role === 'kitchen' ? k.station === 'kitchen' : u.role === 'bar' ? k.station === 'bar' : true)).length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
-  const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0 };
+  const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
@@ -66,7 +70,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -86,7 +90,18 @@ let lastView = '';
 // interrupting someone who is typing.
 const later = (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => { if (!busyTyping()) draw(); else later(); }, 250); }; })();
 const busyTyping = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && !modalOpen() && $('#app').contains(a) && a.id !== 'od-q'; };
+// A new online order: ring and show a banner on tills.
+let knownNew = null;
+function ring() {
+  try { const C = new (window.AudioContext || window.webkitAudioContext)(); [0, .25, .5].forEach(d => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = 880; o.connect(g); g.connect(C.destination); g.gain.setValueAtTime(.25, C.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, C.currentTime + d + .2); o.start(C.currentTime + d); o.stop(C.currentTime + d + .22); }); } catch (e) {}
+}
+function checkNew() {
+  const ids = new Set(newOrders().map(o => o.id));
+  if (knownNew && A.user && till(A.user)) { const fresh = [...ids].filter(i => !knownNew.has(i)); if (fresh.length) { ring(); toast('🛎 New online order! Open “Online orders”.'); } }
+  knownNew = ids;
+}
 S.on(t => {
+  if (t !== 'sync' && t !== 'meta') checkNew();
   if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); if (t === 'sync') return; }
   if (modalOpen()) return;      // payment and edit windows refresh themselves
   later();

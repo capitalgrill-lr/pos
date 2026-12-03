@@ -22,7 +22,19 @@ export const AREAS = ['Food', 'Drinks', 'Rooms'];
 export const PLACES = ['Restaurant', 'Bar', 'Lounge', 'Guesthouse'];
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 
-export const isMoney = p => p.method !== 'Loyalty points';
+// Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
+export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account';
+
+// Time specials and happy hour: { price, from: '16:00', to: '19:00', days: [0..6] } (empty days = every day).
+export function specialNow(m, d = new Date()) {
+  const sp = m && m.special; if (!sp || sp.price == null || sp.price === '') return null;
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  if (hm < (sp.from || '00:00') || hm > (sp.to || '23:59')) return null;
+  if (sp.days && sp.days.length && !sp.days.includes(d.getDay())) return null;
+  return Number(sp.price);
+}
+export const priceNow = m => { const p = specialNow(m); return p == null ? Number(m.price) : p; };
+export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DEFAULTS = {
   pts: 5,
   address: 'RIA Highway, Old Highway Gas Station, Gbengbar Town (Skye Petroleum)',

@@ -5,6 +5,7 @@ import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { importPanel } from './importer.js';
+import { recipeCost } from './stock.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 
 let tab = 'business';
@@ -151,7 +152,7 @@ function menu() {
   return `<div class="page-h"><div class="chips">${M.AREAS.map(a => `<button class="chip${mArea === a ? ' on' : ''}" data-act="mn_area" data-v="${a}">${a}</button>`).join('')}</div>
     <div class="row" style="flex:none"><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
     ${cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
-      <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
+      <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}${m.special ? ' · special ' + money(m.special.price, m.currency) + ' ' + esc(m.special.from) + '–' + esc(m.special.to) : ''}${m.cost != null && Number(m.price) ? ' · food cost ' + Math.round(m.cost / m.price * 100) + '%' : ''}${m.online === false ? ' · not online' : ''}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
     ${items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
 }
 acts.mn_area = el => { mArea = el.dataset.v; render(); };
@@ -166,22 +167,62 @@ acts.mn_catsave = el => {
 acts.mn_edit = el => {
   const m = el.dataset.id ? S.get('menu_items', el.dataset.id) : null;
   const cats = S.all('categories').sort((a, b) => (a.area + a.sort).localeCompare(b.area + b.sort));
+  const sp = (m && m.special) || {}, days = sp.days || [];
+  mPhoto = m ? m.image || null : null;
   openModal(`${mhead(m ? 'Edit item' : 'New item')}
-    <div class="grid2"><label class="f">Name<input id="mi-name" value="${esc(m ? m.name : '')}" autofocus></label>
-    <label class="f">Category<select id="mi-cat">${cats.map(c => `<option value="${c.id}" ${(m ? m.category_id : '') === c.id ? 'selected' : ''}>${esc(c.area)} · ${esc(c.name)}</option>`).join('')}</select></label>
-    <label class="f">Price<input id="mi-price" type="number" inputmode="decimal" min="0" step="0.01" value="${m ? m.price : ''}"></label>
-    <label class="f">Currency<select id="mi-cur"><option value="USD">US$</option><option value="LRD" ${m && m.currency === 'LRD' ? 'selected' : ''}>L$</option></select></label>
+    <div class="row" style="align-items:flex-start;gap:14px"><div style="flex:none;text-align:center"><div id="mi-ph" class="mph" style="${mPhoto ? `background-image:url(${mPhoto})` : ''}">${mPhoto ? '' : '📷'}</div>
+      <label class="btn sm" style="margin-top:6px">Photo<input type="file" accept="image/*" data-in="mi_photo" style="display:none"></label>${mPhoto ? '<button class="btn sm ghost" data-act="mi_nophoto">Remove</button>' : ''}</div>
+    <div class="grow" style="flex:1"><label class="f">Name<input id="mi-name" value="${esc(m ? m.name : '')}" autofocus></label>
+    <label class="f">Short description (shown on the online menu)<input id="mi-desc" value="${esc(m ? m.description || '' : '')}" placeholder="Grilled half chicken with fries and coleslaw"></label></div></div>
+    <div class="grid2"><label class="f">Category<select id="mi-cat">${cats.map(c => `<option value="${c.id}" ${(m ? m.category_id : '') === c.id ? 'selected' : ''}>${esc(c.area)} · ${esc(c.name)}</option>`).join('')}</select></label>
+    <label class="f">Price<input id="mi-price" type="number" inputmode="decimal" min="0" step="0.01" value="${m ? m.price : ''}" data-in="mi_cost"></label>
+    <label class="f">Currency<select id="mi-cur" data-in="mi_cost"><option value="USD">US$</option><option value="LRD" ${m && m.currency === 'LRD' ? 'selected' : ''}>L$</option></select></label>
     <label class="f">Send to<select id="mi-st"><option value="kitchen">Kitchen</option><option value="bar" ${m && m.station === 'bar' ? 'selected' : ''}>Bar</option><option value="none" ${m && m.station === 'none' ? 'selected' : ''}>Nowhere (rooms, services)</option></select></label>
-    <label class="f">Show on the menu<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label></div>
-    <button class="btn pri block" data-act="mn_save" data-id="${m ? m.id : ''}">Save</button>`);
+    <label class="f">Show on the menu<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label>
+    <label class="f">On the online / QR menu<select id="mi-on"><option value="1">Yes</option><option value="0" ${m && m.online === false ? 'selected' : ''}>No</option></select></label></div>
+    <details class="card" style="padding:10px 14px;margin-bottom:12px" ${sp.price != null && sp.price !== '' ? 'open' : ''}><summary><b>Special price / happy hour</b> <span class="mut small">e.g. drinks $2 from 4 to 7 PM</span></summary>
+      <div class="grid2" style="margin-top:10px"><label class="f">Special price<input id="sp-price" type="number" inputmode="decimal" value="${sp.price ?? ''}" placeholder="Empty = no special"></label>
+      <label class="f">From<input id="sp-from" type="time" value="${esc(sp.from || '16:00')}"></label><label class="f">To<input id="sp-to" type="time" value="${esc(sp.to || '19:00')}"></label></div>
+      <div class="chips" style="flex-wrap:wrap">${M.DAYS.map((d, i) => `<label class="chip${!days.length || days.includes(i) ? ' on' : ''}"><input type="checkbox" class="sp-day" value="${i}" ${!days.length || days.includes(i) ? 'checked' : ''} style="display:none" data-in="sp_day">${d}</label>`).join('')}</div></details>
+    <details class="card" style="padding:10px 14px;margin-bottom:12px" ${m && (m.recipe || []).length ? 'open' : ''}><summary><b>Recipe & food cost</b> <span class="mut small">ingredients taken out of stock for each one sold</span></summary>
+      <div id="mi-rec" style="margin-top:10px">${((m && m.recipe) || []).map(recRow).join('')}</div>
+      <button class="btn sm" data-act="mi_recadd">+ Ingredient</button>
+      <p class="mut small" id="mi-costline" style="margin:10px 0 0"></p></details>
+    <button class="btn pri block" data-act="mn_save" data-id="${m ? m.id : ''}">Save</button>`, { wide: true });
+  costLine();
 };
+let mPhoto = null;
+const stockList = () => S.all('stock_items', s => s.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+const recRow = r => `<div class="row rec" style="margin-bottom:8px"><select class="rec-i" data-in="mi_cost"><option value="">Choose…</option>${stockList().map(s => `<option value="${s.id}" ${r.stock_item_id === s.id ? 'selected' : ''}>${esc(s.name)} (${esc(s.unit)})</option>`).join('')}</select>
+  <input class="rec-q" type="number" inputmode="decimal" step="any" value="${r.qty ?? ''}" placeholder="How much" style="flex:none;width:110px" data-in="mi_cost"><button class="btn sm ghost" style="flex:none" data-act="mi_recrm">✕</button></div>`;
+acts.mi_recadd = () => { if (!stockList().length) return toast('Add stock items first (Stock → + Stock item)'); $('#mi-rec').insertAdjacentHTML('beforeend', recRow({})); };
+acts.mi_recrm = el => { el.closest('.rec').remove(); costLine(); };
+inputs.mi_cost = () => costLine();
+inputs.sp_day = el => el.parentElement.classList.toggle('on', el.checked);
+const readRecipe = () => [...document.querySelectorAll('#mi-rec .rec')].map(r => ({ stock_item_id: r.querySelector('.rec-i').value, qty: parseFloat(r.querySelector('.rec-q').value) })).filter(r => r.stock_item_id && r.qty > 0);
+function costLine() {
+  const el = $('#mi-costline'); if (!el) return;
+  const rec = readRecipe(), cur = $('#mi-cur').value, price = parseFloat($('#mi-price').value) || 0;
+  if (!rec.length) { el.textContent = 'No ingredients yet. Add them to see the food cost and profit per plate.'; return; }
+  const c = recipeCost(rec, cur), pct = price ? c.cost / price * 100 : 0;
+  el.innerHTML = `Cost per plate <b>${money(c.cost, cur)}</b> · profit <b>${money(price - c.cost, cur)}</b> · food cost <b style="color:${pct > 40 ? 'var(--flame-d)' : 'var(--pay)'}">${pct.toFixed(0)}%</b>${c.known ? '' : ' · <span style="color:var(--flame-d)">some ingredients have no cost yet</span>'}`;
+}
+inputs.mi_photo = async el => {
+  const f = el.files[0]; if (!f) return;
+  try { mPhoto = await readPhoto(f, 240, 240, 0.68); const ph = $('#mi-ph'); ph.style.backgroundImage = `url(${mPhoto})`; ph.textContent = ''; } catch (e) { toast(e.message); }
+};
+acts.mi_nophoto = () => { mPhoto = null; const ph = $('#mi-ph'); ph.style.backgroundImage = ''; ph.textContent = '📷'; };
 acts.mn_save = el => {
   const m = el.dataset.id ? S.get('menu_items', el.dataset.id) : null, name = $('#mi-name').value.trim(), price = parseFloat($('#mi-price').value);
   if (!name || isNaN(price) || price < 0) return toast('Enter the name and price');
-  const cat = S.get('categories', $('#mi-cat').value);
+  const cat = S.get('categories', $('#mi-cat').value), cur = $('#mi-cur').value;
+  const spp = $('#sp-price').value, days = [...document.querySelectorAll('.sp-day')].filter(x => x.checked).map(x => Number(x.value));
+  const special = spp === '' ? null : { price: Number(spp), from: $('#sp-from').value || '00:00', to: $('#sp-to').value || '23:59', days: days.length === 7 ? [] : days };
+  const recipe = readRecipe(), cost = recipe.length ? Math.round(recipeCost(recipe, cur).cost * 100) / 100 : null;
   const old = m ? money(m.price, m.currency) : '';
-  const row = S.save('menu_items', Object.assign(m || { sort: S.all('menu_items').length, options: [] }, { name, price, currency: $('#mi-cur').value, category_id: cat ? cat.id : null, area: cat ? cat.area : mArea, station: $('#mi-st').value, active: $('#mi-act').value === '1' }));
-  M.log(m ? 'Changed a menu item' : 'Added a menu item', name + ' · ' + (old && old !== money(row.price, row.currency) ? old + ' → ' : '') + money(row.price, row.currency));
+  const row = S.save('menu_items', Object.assign(m || { sort: S.all('menu_items').length, options: [] }, { name, price, currency: cur, category_id: cat ? cat.id : null, area: cat ? cat.area : mArea, station: $('#mi-st').value, active: $('#mi-act').value === '1',
+    online: $('#mi-on').value === '1', description: $('#mi-desc').value.trim() || null, image: mPhoto, special, recipe, cost }));
+  M.log(m ? 'Changed a menu item' : 'Added a menu item', name + ' · ' + (old && old !== money(row.price, row.currency) ? old + ' → ' : '') + money(row.price, row.currency) + (special ? ' · special ' + money(special.price, cur) + ' ' + special.from + '–' + special.to : ''));
   closeModal(); render();
 };
 
@@ -192,7 +233,7 @@ function device() {
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
-    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database (Bailey Caters events). Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the file <b>supabase/update-2-bailey-caters.sql</b> from GitHub, then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
+    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database. Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the newest update file in the <b>supabase</b> folder on GitHub (update-4-sales-money-staff.sql), then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
     <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
     ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>

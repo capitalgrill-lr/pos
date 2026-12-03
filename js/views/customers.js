@@ -4,6 +4,7 @@ import * as M from '../model.js';
 import { $, esc, usd, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js';
 import { docTotals } from './docs.js';
+import { accountOf } from './shifts.js';
 
 const norm = p => String(p || '').replace(/\D/g, '').slice(-8);
 export const custLabel = c => c.name + (c.phone ? ' · ' + c.phone : '') + (c.org ? ' · ' + c.org : '');
@@ -43,7 +44,8 @@ function stats(c) {
   const orders = S.all('orders', o => o.customer_id === c.id && o.status === 'paid');
   const docs = S.all('documents', d => d.status !== 'Cancelled' && (d.customer_id === c.id || (c.phone && norm(d.customer.phone) === norm(c.phone))));
   const r = M.rate();
-  const owed = docs.filter(d => d.type === 'invoice').reduce((a, d) => { const t = docTotals(d); return a + (d.currency === 'LRD' ? t.balance / r : t.balance); }, 0);
+  let owed = docs.filter(d => d.type === 'invoice').reduce((a, d) => { const t = docTotals(d); return a + (d.currency === 'LRD' ? t.balance / r : t.balance); }, 0);
+  const acc = accountOf(c).bal; if (acc > 0.004) owed += acc;
   const openBills = S.all('orders', o => o.customer_id === c.id && o.status === 'open');
   return { orders, docs, owed, openBills, spent: orders.reduce((a, o) => a + Number(o.total_usd || 0), 0), last: orders.map(o => o.closed_at).sort().pop() };
 }

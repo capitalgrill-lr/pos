@@ -4,6 +4,7 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, money, nowIso, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
+import * as P from './purchases.js';
 
 const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
 const KIND = { purchase: 'Delivery', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count' };
@@ -13,28 +14,53 @@ export function onHand(itemId) {
 }
 const fmtQ = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
 
+// Cost of one portion, in the item's currency.
+export function recipeCost(recipe, cur) {
+  const r = M.rate(); let usdCost = 0, known = true;
+  for (const x of recipe || []) { const s = S.get('stock_items', x.stock_item_id); if (!s || s.cost == null) { known = false; continue; } usdCost += x.qty * Number(s.cost) / (s.cost_currency === 'LRD' ? r : 1); }
+  return { cost: cur === 'LRD' ? usdCost * r : usdCost, known };
+}
+// What one sale of a menu item takes out of stock: its recipe, or the one linked stock item.
+export function usesOf(mi) {
+  if (mi.recipe && mi.recipe.length) return mi.recipe.map(r => ({ id: r.stock_item_id, qty: Number(r.qty) }));
+  return mi.stock_item_id ? [{ id: mi.stock_item_id, qty: Number(mi.stock_per_sale) || 1 }] : [];
+}
+// Cost of one sale in US$ (recipe or linked stock item), or null when not known.
+export function unitCostUsd(mi) {
+  const r = M.rate(); let c = 0, any = false;
+  for (const u of usesOf(mi)) { const s = S.get('stock_items', u.id); if (!s || s.cost == null) continue; any = true; c += u.qty * Number(s.cost) / (s.cost_currency === 'LRD' ? r : 1); }
+  return any ? c : null;
+}
 // Called when a bill is paid (sign -1) or a paid sale is voided (sign +1).
 export function stockForOrder(order, sign) {
   const lines = M.orderLines(order.id).filter(l => !l.void && l.item_id);
-  for (const l of lines) {
-    const mi = S.get('menu_items', l.item_id); if (!mi || !mi.stock_item_id) continue;
-    S.save('stock_moves', { stock_item_id: mi.stock_item_id, kind: sign < 0 ? 'sale' : 'return', qty: Number(l.qty) * (Number(mi.stock_per_sale) || 1), ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
-  }
+  const tot = {};
+  for (const l of lines) { const mi = S.get('menu_items', l.item_id); if (!mi) continue; for (const u of usesOf(mi)) tot[u.id] = (tot[u.id] || 0) + Number(l.qty) * u.qty; }
+  for (const [id, qty] of Object.entries(tot))
+    S.save('stock_moves', { stock_item_id: id, kind: sign < 0 ? 'sale' : 'return', qty: Math.round(qty * 1000) / 1000, ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
 }
 export const lowStock = () => S.all('stock_items', s => s.active !== false && Number(s.reorder_level) > 0 && onHand(s.id) <= Number(s.reorder_level));
 
-let q = '', onlyLow = false;
+let q = '', onlyLow = false, stab = 'stock';
+acts.sk_tab = el => { stab = el.dataset.v; render(); };
 export function vStock() {
+  const mgr = M.isMgr(A.user);
+  if (!mgr) stab = 'stock';
+  const tabs = mgr ? `<div class="chips" style="margin-bottom:14px">${[['stock', 'Stock'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ['food', 'Food cost']].map(([k, l]) => `<button class="chip${stab === k ? ' on' : ''}" data-act="sk_tab" data-v="${k}">${l}</button>`).join('')}</div>` : '';
+  if (stab !== 'stock') return `<div class="page-h"><h1>Stock</h1></div>${tabs}${({ purchases: P.vPurchases, suppliers: P.vSuppliers, food: P.vFoodCost })[stab]()}`;
+  return stockList(tabs);
+}
+function stockList(tabs) {
   const items = S.all('stock_items', s => s.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   const low = new Set(lowStock().map(s => s.id));
   const list = items.filter(s => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (!onlyLow || low.has(s.id)));
   const mgr = M.isMgr(A.user);
   const value = items.reduce((a, s) => a + Math.max(0, onHand(s.id)) * (Number(s.cost) || 0) / (s.cost_currency === 'LRD' ? M.rate() : 1), 0);
   return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} items · ${low.size ? `<b style="color:var(--flame-d)">${low.size} running low</b>` : 'nothing running low'}${value ? ' · stock value about ' + money(value, 'USD') : ''}</span></div>
-    ${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div>
+    ${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div>${tabs}
     <div class="row" style="margin-bottom:12px"><input placeholder="Search stock" value="${esc(q)}" data-in="sk_q"><button class="chip${onlyLow ? ' on' : ''}" style="flex:none" data-act="sk_low">Running low</button></div>
     <div class="list">${list.map(s => { const n = onHand(s.id), isLow = low.has(s.id); return `<button class="li" data-act="sk_open" data-id="${s.id}">
-      <div class="grow"><b>${esc(s.name)}</b>${isLow ? ' <span class="tag red">low</span>' : ''}<br><span class="mut small">${s.reorder_level ? 'Reorder at ' + fmtQ(s.reorder_level) + ' · ' : ''}${S.all('menu_items', m => m.stock_item_id === s.id).map(m => esc(m.name)).join(', ') || 'not linked to the menu'}</span></div>
+      <div class="grow"><b>${esc(s.name)}</b>${isLow ? ' <span class="tag red">low</span>' : ''}<br><span class="mut small">${s.reorder_level ? 'Reorder at ' + fmtQ(s.reorder_level) + ' · ' : ''}${S.all('menu_items', m => m.stock_item_id === s.id || (m.recipe || []).some(r => r.stock_item_id === s.id)).map(m => esc(m.name)).join(', ') || 'not linked to the menu'}</span></div>
       <b class="num" style="font-size:18px${n < 0 ? ';color:var(--flame-d)' : ''}">${fmtQ(n)} <small class="mut">${esc(s.unit)}</small></b></button>`; }).join('') || `<p class="empty">${items.length ? 'Nothing matches.' : 'No stock items yet. Add drinks, gas, rice, chicken… and link them to the menu so sales take them out of stock.'}</p>`}</div>`;
 }
 inputs.sk_q = el => { q = el.value; render(); };
@@ -87,6 +113,7 @@ acts.sk_open = el => {
       <button class="btn" data-act="sk_mv" data-id="${s.id}" data-v="waste">− Used / spoiled</button>
       <button class="btn" data-act="sk_mv" data-id="${s.id}" data-v="count">Count it</button>
       ${M.isMgr(A.user) ? `<button class="btn" data-act="sk_edit" data-id="${s.id}">Edit</button>` : ''}</div>
+    ${(() => { const h = P.priceHistory(s.id); return h.length ? `<h3>Price paid</h3><p class="small" style="margin:4px 0 12px">${h.map(m => `<span class="tag" style="margin:2px">${new Date(m.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${money(m.cost, s.cost_currency || 'USD')}</span>`).join('')}</p>` : ''; })()}
     <h3>History</h3><table><tbody>${moves.map(m => `<tr><td class="small">${dtm(m.at)}<br><span class="mut">${esc(KIND[m.kind])}${m.ref ? ' · ' + esc(m.ref) : ''}${m.by_name ? ' · ' + esc(m.by_name) : ''}</span></td><td class="n"><b>${SIGN[m.kind] * m.qty > 0 ? '+' : ''}${fmtQ(SIGN[m.kind] * m.qty)}</b></td></tr>`).join('') || '<tr><td class="mut">Nothing yet</td></tr>'}</tbody></table>`, { wide: true });
 };
 acts.sk_mv = el => {

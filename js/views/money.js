@@ -5,6 +5,7 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { sendReport } from './dash.js';
+import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -24,13 +25,21 @@ export function dayMoney(d) {
   return r;
 }
 
+let mtab = 'day';
+acts.mo_tab = el => { mtab = el.dataset.v; render(); };
 export function vMoney() {
+  const tabs = `<div class="chips" style="margin-bottom:14px">${[['day', 'Day & cash count'], ['shifts', 'Cashier shifts'], ['accounts', 'Customer accounts']].map(([k, l]) => `<button class="chip${mtab === k ? ' on' : ''}" data-act="mo_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (mtab === 'shifts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vShifts()}`;
+  if (mtab === 'accounts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vAccounts()}`;
+  return vDay(tabs);
+}
+function vDay(tabs) {
   const today = M.today(); day = day || today;
   const m = dayMoney(day), c = m.count, mgr = M.isMgr(A.user), closed = !!(c && c.closed_at), till = ['owner', 'manager', 'cashier'].includes(A.user.role);
   const edit = !closed && A.user.role !== 'server';
   const diff = (got, want, cur) => { const d = Number(got) - want; const t = Math.abs(d) < (cur === 'LRD' ? 1 : 0.01) ? 'Correct' : (d > 0 ? 'Over by ' : 'Short by ') + money(Math.abs(d), cur); return `<span class="tag ${t === 'Correct' ? 'green' : d > 0 ? 'gold' : 'red'}">${t}</span>`; };
   return `<div class="page-h"><div><h1>Money</h1><span class="mut small">Business day ${esc(day)}${day === today ? ' (today)' : ''} · ends ${M.settings().dayEnd}:00 next morning</span></div>
-    <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}${till && !closed ? '<button class="btn pri" data-act="dc_close">Close the day</button>' : ''}</div></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}${till && !closed ? '<button class="btn pri" data-act="dc_close">Close the day</button>' : ''}</div></div>${tabs}${shiftBanner()}
     ${closed ? `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>🔒 This day was <b>closed</b> by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}. Expenses and the cash count are locked.${c.note ? '<br>Note: ' + esc(c.note) : ''}</span><span class="row" style="flex:none"><button class="btn sm" data-act="dc_rep">Report PDF</button>${mgr ? '<button class="btn sm ghost" data-act="dc_reopen">Reopen</button>' : ''}</span></div>` : ''}
     <div class="cards3">
       <div class="card"><small class="mut">Received US$</small><div class="big num">${usd(m.inU)}</div></div>
@@ -71,7 +80,7 @@ acts.ex_save = () => {
   if (!d) return toast('Write what the money was for');
   if (!(a > 0)) return toast('Enter the amount');
   if (!t) return toast('Write who took the money');
-  S.save('expenses', { day: day || M.today(), description: d, amount: a, currency: c, taken_by: t, given_by: A.user.name });
+  S.save('expenses', { day: day || M.today(), description: d, amount: a, currency: c, taken_by: t, given_by: A.user.name, shift_id: shiftId() });
   M.log('Paid an expense', `${d} · ${money(a, c)} · taken by ${t}`);
   closeModal(); toast('Expense saved'); render();
 };

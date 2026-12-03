@@ -39,7 +39,7 @@ function itemsGrid() {
   const list = S.all('menu_items', m => m.active !== false && (q ? m.name.toLowerCase().includes(q) : m.area === A.area && (!A.cat || m.category_id === A.cat)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span><b>${money(m.price, m.currency)}</b>${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
+  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -99,9 +99,10 @@ inputs.od_q = el => { A.q = el.value; $('#od-items').innerHTML = itemsGrid(); };
 acts.it_add = el => {
   const m = S.get('menu_items', el.dataset.id); if (!m) return;
   const o = ensureOrder();
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && !l.void && !Number(l.sent_qty) && !l.note);
+  const price = M.priceNow(m);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: m.name, qty: 1, price: Number(m.price), currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: m.name, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
 acts.ln_inc = el => { const l = S.get('order_items', el.dataset.id); if (!l) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
@@ -135,19 +136,24 @@ acts.ln_notesave = el => {
 };
 
 // Send new items to the kitchen and bar screens.
-acts.od_send = () => {
-  const o = order(); if (!o) return;
+// Send items not yet sent to the kitchen and bar screens. Returns the stations used.
+export function sendLines(o, by) {
   const lines = M.orderLines(o.id).filter(l => !l.void && l.station !== 'none' && Number(l.qty) > Number(l.sent_qty || 0));
-  if (!lines.length) return;
+  if (!lines.length) return [];
   for (const st of ['kitchen', 'bar']) {
     const L = lines.filter(l => (l.station || 'kitchen') === st);
     if (!L.length) continue;
-    S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: st, table_label: o.table_label, server_name: o.server_name || A.user.name,
-      items: L.map(l => ({ name: l.name, qty: Number(l.qty) - Number(l.sent_qty || 0), note: l.note || '' })), note: '', status: 'new', times: { new: nowIso() } });
+    S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: st, table_label: o.table_label, server_name: o.server_name || by,
+      items: L.map(l => ({ name: l.name, qty: Number(l.qty) - Number(l.sent_qty || 0), note: l.note || '' })), note: o.channel && o.channel !== 'pos' ? (o.delivery ? 'DELIVERY' : o.channel === 'qr' ? 'Ordered from the table QR' : 'TAKEAWAY') + (o.note ? ' · ' + o.note : '') : '', status: 'new', times: { new: nowIso() } });
   }
   for (const l of lines) { l.sent_qty = Number(l.qty); S.save('order_items', l); }
   M.log('Sent to kitchen/bar', o.number + ' · ' + lines.length + ' item(s)');
-  toast('Sent to the ' + [...new Set(lines.map(l => l.station))].join(' and ')); refresh();
+  return [...new Set(lines.map(l => l.station))];
+}
+acts.od_send = () => {
+  const o = order(); if (!o) return;
+  const st = sendLines(o, A.user.name); if (!st.length) return;
+  toast('Sent to the ' + st.join(' and ')); refresh();
 };
 
 acts.od_bill = () => {
