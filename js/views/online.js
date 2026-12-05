@@ -129,14 +129,20 @@ function accept(o, minutes) {
 acts.on_reject = async el => {
   const o = S.get('orders', el.dataset.id); if (!o) return;
   openModal(`${mhead('Reject ' + esc(o.number))}<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">${['Kitchen is closed', 'Item finished', 'Too busy right now', 'We do not deliver there', 'Could not reach you'].map(r => `<button class="chip" data-act="on_rr" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
-    <label class="f">Reason<input id="on-why" autofocus></label><button class="btn danger block" data-act="on_rejectgo" data-id="${o.id}">Reject the order</button>`);
+    <label class="f">Reason<input id="on-why" autofocus></label>
+    ${phoneOf(o) ? `<label class="tgl"><input type="checkbox" id="on-block"><span><b>Block this number</b><br><span class="mut small">For fake or prank orders. ${esc(phoneOf(o))} will not be able to order online again (unblock in Customers).</span></span></label>` : ''}
+    <button class="btn danger block" data-act="on_rejectgo" data-id="${o.id}">Reject the order</button>`);
 };
 acts.on_rr = el => { $('#on-why').value = el.dataset.v; };
 acts.on_rejectgo = el => {
   const o = S.get('orders', el.dataset.id), why = $('#on-why').value.trim();
   if (!why) return toast('Write the reason');
   Object.assign(o, { status: 'rejected', online_status: 'rejected', void_reason: why, void_by: A.user.name, closed_at: nowIso() }); S.save('orders', o);
-  M.log('Rejected an online order', o.number + ' · ' + why); closeModal(); render();
+  M.log('Rejected an online order', o.number + ' · ' + why);
+  const block = $('#on-block') && $('#on-block').checked;
+  if (block) { const c = findOrCreate({ name: who(o) || 'Blocked number', phone: phoneOf(o) }); if (c) { c.blocked = true; S.save('customers', c); M.log('Blocked a number from online orders', c.name + ' · ' + c.phone); } }
+  closeModal(); render();
+  if (block) return toast('Rejected and blocked');
   if (phoneOf(o)) waOpen(phoneOf(o), `Hi ${first(who(o))}, we are sorry 🙏 we cannot take your order ${o.number} right now (${why}). Please try again later or call us${M.settings().phone ? ' on ' + M.settings().phone : ''}. — ${M.bizName()}`);
 };
 

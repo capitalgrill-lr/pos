@@ -8,6 +8,7 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dtm, dayKey } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { sendMenu } from '../send.js';
+import * as Y from '../sync.js';
 import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
 
@@ -30,6 +31,13 @@ const diffTag = (got, want, cur) => {
   const d = Number(got) - want, ok = Math.abs(d) < (cur === 'LRD' ? 1 : 0.01);
   return `<span class="tag ${ok ? 'green' : d > 0 ? 'gold' : 'red'}">${ok ? 'Correct' : (d > 0 ? 'Over ' : 'Short ') + money(Math.abs(d), cur)}</span>`;
 };
+// Before taking money: cashiers and managers must have a shift open (the owner may skip).
+let afterShift = null;
+export const shiftRequired = () => M.settings().require_shift !== false;
+export function shiftGate(next) {
+  const u = A.user; if (!u || !['owner', 'manager', 'cashier'].includes(u.role) || !shiftRequired() || myShift()) return false;
+  afterShift = next; acts.sh_open(); return true;
+}
 export function shiftBanner() {
   const u = A.user; if (!u || !['owner', 'manager', 'cashier'].includes(u.role)) return '';
   const s = myShift();
@@ -52,23 +60,32 @@ export function vShifts() {
       <tr><td><b>Should be in your drawer</b></td><td class="n"><b>${usd(m.expU_)}</b></td><td class="n"><b>${lrd(m.expL_)}</b></td></tr></tbody></table>
       ${Object.keys(m.other).length ? `<p class="mut small" style="margin:8px 0 0">Also taken (not in the drawer): ${Object.entries(m.other).map(([k, v]) => esc(k) + ' ' + [v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : ''].filter(Boolean).join(' + ')).join(' · ')}</p>` : ''}</div>`; })() : ''}
     ${mgr && Object.keys(short).length ? `<div class="card" style="margin-bottom:14px"><h2>This month: over / short by cashier</h2><table><tbody>${Object.entries(short).sort((a, b) => a[1] - b[1]).map(([n, d]) => `<tr><td>${esc(n)}</td><td class="n"><span class="tag ${Math.abs(d) < 0.01 ? 'green' : d > 0 ? 'gold' : 'red'}">${Math.abs(d) < 0.01 ? 'Correct' : (d > 0 ? 'Over ' : 'Short ') + usd(Math.abs(d))}</span></td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${(S.meta.account || {}).role === 'owner' ? `<label class="tgl card" style="padding:12px 14px;margin-bottom:14px"><input type="checkbox" data-in="sh_req" ${shiftRequired() ? 'checked' : ''}><span><b>Cashiers and managers must start a shift before taking payments</b><br><span class="mut small">Recommended. Every cash payment is then counted under someone's name.</span></span></label>` : ''}
     <div class="card"><h2>Shifts</h2><div class="list">${list.map(s => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(s.staff_name)}</b> ${s.closed_at ? '' : '<span class="tag green">open now</span>'}<br>
       <span class="mut small">${dtm(s.opened_at)}${s.closed_at ? ' → ' + tm(s.closed_at) : ''} · float ${usd(s.float_usd || 0)} + ${lrd(s.float_lrd || 0)}${s.handed_to ? ' · handed to ' + esc(s.handed_to) : ''}${s.note ? ' · ' + esc(s.note) : ''}</span></div>
       ${s.closed_at ? `<div style="text-align:right;flex:none"><span class="num small">${usd(s.counted_usd)} / ${lrd(s.counted_lrd)}</span><br>${diffTag(s.counted_usd, Number(s.expected_usd), 'USD')} ${diffTag(s.counted_lrd, Number(s.expected_lrd), 'LRD')}</div>` : mgr && s.staff_id !== A.user.id ? `<button class="btn sm" data-act="sh_close" data-id="${s.id}">Close it</button>` : ''}</div>`).join('') || '<p class="mut small">No shifts yet.</p>'}</div></div>`;
 }
-acts.sh_open = () => {
+acts.sh_open = el => {
+  if (el) afterShift = null;
   if (myShift()) return toast('Your shift is already open');
+  const gate = !!afterShift, owner = A.user.role === 'owner';
   const last = S.all('shifts', s => s.closed_at).sort((a, b) => b.closed_at.localeCompare(a.closed_at))[0];
-  openModal(`${mhead('Start my shift')}<p class="mut" style="margin-top:0">Count the money in the drawer before you start. ${last ? `The last shift (${esc(last.staff_name)}) left ${usd(last.counted_usd)} + ${lrd(last.counted_lrd)}.` : ''}</p>
+  openModal(`${mhead('Start my shift')}${gate ? '<div class="warnbox">Start your cash shift before taking payments, so the money you take is counted under your name.</div>' : ''}<p class="mut" style="margin-top:0">Count the money in the drawer before you start. ${last ? `The last shift (${esc(last.staff_name)}) left ${usd(last.counted_usd)} + ${lrd(last.counted_lrd)}.` : ''}</p>
     <div class="grid2"><label class="f">Float US$<input id="sh-fu" type="number" inputmode="decimal" value="${last && last.handed_to ? last.counted_usd : ''}" autofocus></label><label class="f">Float L$<input id="sh-fl" type="number" inputmode="decimal" value="${last && last.handed_to ? last.counted_lrd : ''}"></label></div>
-    <button class="btn go block lg" data-act="sh_opengo">Start shift</button>`);
+    <button class="btn go block lg" data-act="sh_opengo">Start shift</button>${gate && owner ? '<button class="btn ghost block" style="margin-top:8px" data-act="sh_skip">Skip for now (owner)</button>' : ''}`, { onClose: () => { afterShift = null; } });
+};
+acts.sh_skip = () => { const f = afterShift; afterShift = null; closeModal(); if (f) f(true); };
+inputs.sh_req = async el => {
+  try { await Y.saveBusinessSettings({ ...M.settings(), require_shift: el.checked }); M.log('Changed the shift rule', el.checked ? 'shift required' : 'shift optional'); toast('Saved'); }
+  catch (e) { el.checked = !el.checked; toast(navigator.onLine ? e.message : 'Connect to the internet to save'); }
 };
 acts.sh_opengo = () => {
   const fu = $('#sh-fu').value, fl = $('#sh-fl').value;
   if (fu === '' || fl === '') return toast('Count the float (enter 0 if none)');
   const u = A.user;
   S.save('shifts', { staff_id: u.id, staff_name: u.name, opened_at: nowIso(), float_usd: Number(fu), float_lrd: Number(fl) });
-  M.log('Started a cash shift', `float ${usd(fu)} + ${lrd(fl)}`); closeModal(); toast('Shift started'); render();
+  M.log('Started a cash shift', `float ${usd(fu)} + ${lrd(fl)}`);
+  const f = afterShift; afterShift = null; closeModal(); toast('Shift started'); render(); if (f) f();
 };
 acts.sh_close = el => {
   const s = S.get('shifts', el.dataset.id); if (!s) return;
@@ -124,6 +141,8 @@ export function vAccounts() {
       <div class="row" style="flex:none;gap:6px"><button class="btn sm go" data-act="ac_pay" data-id="${c.id}">Record payment</button><button class="btn sm" data-act="ac_stmt" data-id="${c.id}">Statement</button></div></div>`).join('') || '<p class="empty">No customer accounts yet.</p>'}</div>`;
 }
 acts.ac_pay = el => {
+  if (!el._skip && shiftGate(skip => { el._skip = skip; acts.ac_pay(el); })) return;
+  el._skip = false;
   const c = S.get('customers', el.dataset.id), a = accountOf(c);
   openModal(`${mhead('Payment from ' + esc(c.name))}<div class="due"><div><small>Owes</small><strong class="num">${usd(a.bal)}</strong></div><div style="text-align:right"><small>In L$</small><b class="num">${lrd(a.bal * M.rate())}</b></div></div>
     <div class="grid2"><label class="f">Paid by<select id="ap-m">${['Cash', 'Orange Money', 'MTN MoMo', 'Bank transfer', 'Card'].map(m => `<option>${m}</option>`).join('')}</select></label>

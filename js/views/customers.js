@@ -2,7 +2,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, money, toast, dtm } from '../util.js';
-import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { docTotals } from './docs.js';
 import { accountOf } from './shifts.js';
 
@@ -59,7 +59,7 @@ export function vCustomers() {
   return `<div class="page-h"><div><h1>Customers</h1><span class="mut small">${all.length} customers${owing ? ' · ' + owing + ' owe money' : ''}</span></div><button class="btn pri" data-act="cu_edit" data-id="">+ Customer</button></div>
     <div class="row" style="margin-bottom:10px"><input placeholder="Search name, phone or company" value="${esc(q)}" data-in="cu_q"></div>
     <div class="chips" style="margin-bottom:12px">${[['name', 'A–Z'], ['spent', 'Best customers'], ['owes', 'Who owes']].map(([k, l]) => `<button class="chip${sortBy === k ? ' on' : ''}" data-act="cu_sort" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="list">${rows.slice(0, 300).map(([c, s]) => `<button class="li" data-act="cu_open" data-id="${c.id}"><div class="grow"><b>${esc(c.name)}</b>${c.org ? ' <span class="mut small">' + esc(c.org) + '</span>' : ''}${s.owed > 0.01 ? ` <span class="tag red">owes ${usd(s.owed)}</span>` : ''}<br>
+    <div class="list">${rows.slice(0, 300).map(([c, s]) => `<button class="li" data-act="cu_open" data-id="${c.id}"><div class="grow"><b>${esc(c.name)}</b>${c.org ? ' <span class="mut small">' + esc(c.org) + '</span>' : ''}${c.blocked ? ' <span class="tag red">blocked</span>' : ''}${s.owed > 0.01 ? ` <span class="tag red">owes ${usd(s.owed)}</span>` : ''}<br>
       <span class="mut small">${esc(c.phone || 'no phone')} · ${s.orders.length} visit(s) · ${Number(c.points) || 0} points${s.last ? ' · last ' + dtm(s.last) : ''}</span></div><b class="num">${usd(s.spent)}</b></button>`).join('') || '<p class="empty">No customers yet. They are added here, from bills (More → Customer) and from catering documents.</p>'}</div>`;
 }
 inputs.cu_q = el => { q = el.value; render(); };
@@ -88,5 +88,11 @@ acts.cu_open = el => {
     <div class="cards3" style="margin-bottom:12px"><div class="card"><small class="mut">Spent</small><div class="big num">${usd(s.spent)}</div></div><div class="card"><small class="mut">Points</small><div class="big num">${Number(c.points) || 0}</div></div><div class="card"><small class="mut">Owes</small><div class="big num" style="${s.owed > 0.01 ? 'color:var(--flame-d)' : ''}">${usd(s.owed)}</div></div></div>
     ${s.docs.length ? `<h3>Quotations & invoices</h3><table><tbody>${s.docs.map(d => { const t = docTotals(d); return `<tr><td>${esc(d.number)} · ${esc(d.doc_date)}<br><span class="mut small">${esc(d.type)} · ${esc(d.status)}</span></td><td class="n">${money(t.total, d.currency)}${d.type === 'invoice' && t.balance > 0 ? `<br><span class="small" style="color:var(--flame-d)">owes ${money(t.balance, d.currency)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}
     <h3 style="margin-top:12px">Visits</h3><table><tbody>${s.orders.sort((a, b) => b.closed_at.localeCompare(a.closed_at)).slice(0, 20).map(o => `<tr><td>${dtm(o.closed_at)}<br><span class="mut small">${esc(o.number)} · ${esc(o.table_label || '')}</span></td><td class="n">${usd(o.total_usd)}</td></tr>`).join('') || '<tr><td class="mut">No paid bills linked yet</td></tr>'}</tbody></table>
-    <button class="btn block" style="margin-top:12px" data-act="cu_edit" data-id="${c.id}">Edit details</button>`, { wide: true });
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="cu_edit" data-id="${c.id}">Edit details</button>${c.phone ? `<button class="btn ${c.blocked ? 'go' : 'danger'}" data-act="cu_block" data-id="${c.id}">${c.blocked ? 'Unblock online orders' : 'Block online orders'}</button>` : ''}</div>
+    ${c.blocked ? '<div class="warnbox" style="margin-top:10px">This number cannot place online orders.</div>' : ''}`, { wide: true });
+};
+acts.cu_block = async el => {
+  const c = S.get('customers', el.dataset.id), on = !c.blocked;
+  if (on && !(await ask('Block ' + esc(c.name) + '?', 'Online orders from ' + esc(c.phone) + ' will be refused. They can still order in person.', 'Block', true))) return;
+  c.blocked = on; S.save('customers', c); M.log(on ? 'Blocked a number from online orders' : 'Unblocked a number', c.name + ' · ' + c.phone); closeModal(); render();
 };

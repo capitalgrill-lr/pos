@@ -9,7 +9,7 @@ import { receiptA4 } from '../pdfkit.js';
 import { redeem, unredeem } from './club.js';
 import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
-import { shiftId, canCharge } from './shifts.js';
+import { shiftId, canCharge, shiftGate } from './shifts.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -33,7 +33,8 @@ const method = () => METHODS.find(x => x.k === P.m);
 const curOf = () => method().cur || P.cur;
 const dueIn = (s, cur) => cur === 'LRD' ? Math.round(s.rem * s.t.rate) : Math.round(s.rem * 100) / 100;
 
-export function openPay(orderId) {
+export function openPay(orderId, skipGate) {
+  if (!skipGate && shiftGate(skip => openPay(orderId, skip))) return;
   const o = S.get('orders', orderId), t = M.totals(o, M.orderLines(o.id));
   P = { orderId, m: t.onlyLrd ? 'cash_lrd' : 'cash_usd', cur: t.onlyLrd ? 'LRD' : 'USD', list: [] };
   draw();
