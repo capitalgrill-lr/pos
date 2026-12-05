@@ -263,6 +263,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   body>*:not(#printarea){display:none!important}
   #printarea{display:block;font:12px/1.35 "Courier New",monospace;white-space:pre;color:#000}
   #printarea img{display:block;width:44mm;margin:0 auto 6px}
+  #printarea.big{font:bold 16px/1.4 "Courier New",monospace}
   @page{margin:4mm}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -6,6 +6,7 @@ import { $, esc, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
+import { backupCard, downloadBackup } from './backup.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 
 let tab = 'business';
@@ -28,9 +29,7 @@ function business() {
     ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts], ['owner_wa', "Owner's WhatsApp number (for daily reports)", s.owner_wa]]
       .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
-    ${M.isMgr(A.user) ? `<div class="card" style="max-width:720px;margin-top:16px"><h2>Backup</h2>
-      <p class="mut small">Downloads a copy of everything — sales, bills, invoices, customers, stock, staff, attendance and settings — as one file. Keep it on a phone, a flash drive or in email. Do this every week.${S.meta.lastBackup ? '<br>Last backup from this device: <b>' + dtm(S.meta.lastBackup) + '</b>' : ''}</p>
-      <button class="btn go" data-act="st_backup">Download backup</button></div>` : ''}`;
+    ${M.isMgr(A.user) ? backupCard() : ''}`;
 }
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
 acts.st_biz = async () => {
@@ -274,15 +273,4 @@ acts.dv_signout = async () => {
 };
 
 // ---------- backup ----------
-acts.st_backup = async () => {
-  const { TABLES } = await import('../sync.js');
-  const { saveBlob } = await import('../print.js');
-  const out = { app: 'cgpos2', version: 1, exported_at: new Date().toISOString(), exported_by: A.user.name, device: (S.meta.device || {}).name, business: S.meta.business || null, tables: {} };
-  let n = 0;
-  for (const t of TABLES) { out.tables[t] = S.rawAll(t); n += out.tables[t].length; }
-  const day = new Date().toISOString().slice(0, 10);
-  await saveBlob(new Blob([JSON.stringify(out)], { type: 'application/json' }), `Capital Grill backup ${day}.json`, 'application/json');
-  await S.setMeta('lastBackup', Date.now()); M.log('Downloaded a backup', n + ' records');
-  if (S.pendingCount()) toast('Backup saved. Note: ' + S.pendingCount() + ' change(s) on this device are not uploaded yet (they are in the backup).');
-  render();
-};
+acts.st_backup = async () => { await downloadBackup(); render(); };

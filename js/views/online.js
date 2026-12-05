@@ -21,6 +21,9 @@ const base = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 const biz = () => (S.meta.business || {}).id || '';
 export const orderUrl = tableId => base() + 'order.html?b=' + biz() + (tableId ? '&t=' + tableId : '');
 export const bookUrl = () => base() + 'book.html?b=' + biz();
+export const roomsUrl = () => base() + 'rooms.html?b=' + biz();
+const RT = { Fan: 'Fan room', AC: 'AC room', Suite: 'AC suite' };
+const isRoom = r => r.kind === 'room';
 
 const isWeb = o => o.channel && o.channel !== 'pos';
 export const newOrders = () => S.all('orders', o => o.status === 'pending' && o.online_status === 'new').sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -178,14 +181,17 @@ function step(o, v) {
 
 // ---------- booking requests from book.html ----------
 function bookingsPanel(B) {
-  return B.length ? `<div class="list">${B.map(r => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(r.name)}</b> · ${r.guests || '?'} guest(s)<br>
-    <span class="mut small">${dtm(r.at)}${r.phone ? ' · ' + esc(r.phone) : ''}${r.notes ? ' · ' + esc(r.notes) : ''} · asked ${ago(r.created_at)} ago</span></div>
+  return B.length ? `<div class="list">${B.map(r => `<div class="li" style="flex-wrap:wrap"><div class="grow">${isRoom(r) ? `<span class="tag gold">🛏 ${esc(RT[r.room_type] || r.room_type)} · ${r.nights || 1} night(s)</span> ` : '<span class="tag blue">🍽 Table</span> '}<b>${esc(r.name)}</b> · ${r.guests || '?'} guest(s)<br>
+    <span class="mut small">${dtm(r.at)}${r.phone ? ' · ' + esc(r.phone) : ''}${r.notes ? ' · ' + esc(r.notes) : ''} · asked ${ago(r.created_at) === 'just now' ? 'just now' : ago(r.created_at) + ' ago'}</span></div>
     <div class="row" style="flex:none;gap:6px"><button class="btn sm danger" data-act="on_bk" data-id="${r.id}" data-v="cancelled">Decline</button><button class="btn sm go" data-act="on_bk" data-id="${r.id}" data-v="booked">Confirm</button></div></div>`).join('')}</div>`
-    : `<p class="empty">No booking requests. ${online().bookings ? 'Guests book from the booking link.' : 'Online booking is off (Setup).'} Confirmed bookings are under Tables → Bookings.</p>`;
+    : `<p class="empty">No booking requests. ${online().bookings ? 'Guests book from the booking link.' : 'Online booking is off (Setup).'} Confirmed table bookings are under Tables → Bookings; room bookings under Rooms.</p>`;
 }
 acts.on_bk = el => {
   const r = S.get('reservations', el.dataset.id), v = el.dataset.v; r.status = v; S.save('reservations', r);
   M.log(v === 'booked' ? 'Confirmed an online booking' : 'Declined an online booking', r.name + ' · ' + dtm(r.at)); render();
+  if (r.phone && isRoom(r)) return waOpen(r.phone, v === 'booked'
+    ? `Hi ${first(r.name)}, your room at *${M.bizName()}* is confirmed ✅\n🛏 ${RT[r.room_type] || r.room_type}\n📅 Arriving ${dtm(r.at)}\n🌙 ${r.nights || 1} night(s)\n\nYou pay when you arrive. If your plans change, just reply to this message.`
+    : `Hi ${first(r.name)}, we are sorry 🙏 we have no ${RT[r.room_type] || 'room'} free for those dates. Would another room or date work? Reply here. — ${M.bizName()}`);
   if (r.phone) waOpen(r.phone, v === 'booked'
     ? `Hi ${first(r.name)}, your table at *${M.bizName()}* is confirmed ✅\n📅 ${dtm(r.at)}\n👥 ${r.guests || ''} guest(s)\n\nSee you then! If your plans change, just reply to this message.`
     : `Hi ${first(r.name)}, we are sorry 🙏 we are fully booked for ${dtm(r.at)}. Would another time work for you? Reply here and we will find you a table. — ${M.bizName()}`);
@@ -202,6 +208,7 @@ function setupPanel(k) {
     ${chk('delivery', 'Delivery', 'Customers choose their area; the fee is added.')}
     ${chk('pay_first', 'Delivery is paid first', 'Orange Money / MoMo before the kitchen starts.')}
     ${chk('bookings', 'Table bookings online', 'Requests come here for you to confirm.')}
+    ${chk('rooms', 'Room bookings on the “Our rooms” page', 'Guests see room photos and prices and send a request.')}
     <label class="f">Delivery areas and fee in US$ (one per line)<textarea id="on-areas" rows="4" placeholder="Paynesville = 3&#10;Sinkor = 5&#10;Congo Town = 4" ${dis}>${esc((k.areas || []).map(a => a.name + ' = ' + a.fee).join('\n'))}</textarea></label>
     <div class="grid2"><label class="f">Usual ready time (minutes)<input id="on-minutes" type="number" value="${esc(k.minutes)}" ${dis}></label>
     <label class="f">Opening hours (shown to guests)<input id="on-hours" value="${esc(k.hours)}" placeholder="Every day 10 AM – 11 PM" ${dis}></label></div>
@@ -213,6 +220,8 @@ function setupPanel(k) {
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(orderUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="order">🖨 Poster</button></div></div></div>
       <h3>Table bookings</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(bookUrl(), 110)}</div><div><a href="${esc(bookUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(bookUrl())}</a>
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(bookUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="book">🖨 Poster</button></div></div></div>
+      <h3>Our rooms (guesthouse)</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(roomsUrl(), 110)}</div><div><a href="${esc(roomsUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(roomsUrl())}</a>
+        <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(roomsUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="rooms">🖨 Poster</button></div></div></div>
       <h3>Order from the table</h3><p class="mut small">One QR card per table. Guests scan it, order, and the order comes here marked with their table. Print, cut and put each card on its table.</p>
       <button class="btn go block" data-act="tq_print" ${tables.length ? '' : 'disabled'}>🖨 Print table numbers with QR codes (${tables.length})</button>
       <p class="mut small" style="margin-bottom:0">Put the links in your WhatsApp status, Facebook page and Google profile.</p>` : '<p class="mut">Sync first.</p>'}</div></div>`;
@@ -220,7 +229,7 @@ function setupPanel(k) {
 acts.on_copy = async el => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Link copied'); } catch (e) { toast(el.dataset.v); } };
 acts.on_save = async () => {
   const g = id => $('#on-' + id), areas = g('areas').value.split('\n').map(l => l.split(/=|:/)).filter(p => p[0].trim()).map(p => ({ name: p[0].trim(), fee: Math.max(0, parseFloat(p[1]) || 0) }));
-  const o = { enabled: g('enabled').checked, takeaway: g('takeaway').checked, delivery: g('delivery').checked, pay_first: g('pay_first').checked, bookings: g('bookings').checked,
+  const o = { enabled: g('enabled').checked, takeaway: g('takeaway').checked, delivery: g('delivery').checked, pay_first: g('pay_first').checked, bookings: g('bookings').checked, rooms: g('rooms').checked,
     areas, minutes: Math.max(5, parseInt(g('minutes').value) || 30), hours: g('hours').value.trim(), note: g('note').value.trim() };
   if (o.delivery && !areas.length) return toast('Add at least one delivery area');
   try { await Y.saveBusinessSettings({ ...M.settings(), online: o }); M.log('Changed online ordering settings', o.enabled ? 'open' : 'closed'); toast('Saved'); render(); }
@@ -276,14 +285,14 @@ acts.tq_go = async () => {
   await saveBlob(P.output('blob'), 'Table numbers' + (area ? ' ' + area : '') + '.pdf', 'application/pdf');
 };
 acts.on_poster = async el => {
-  const book = el.dataset.v === 'book', url = book ? bookUrl() : orderUrl(), k = online(), W = 210;
+  const kind = el.dataset.v, book = kind === 'book', rooms = kind === 'rooms', url = rooms ? roomsUrl() : book ? bookUrl() : orderUrl(), k = online(), W = 210;
   const P = await K.newDoc('cg', '', []), lk = P.lk; P.y = 66;
-  P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text(book ? 'BOOK YOUR TABLE ONLINE' : 'ORDER ONLINE  ·  ' + [k.takeaway && 'TAKEAWAY', k.delivery && 'DELIVERY'].filter(Boolean).join(' & '), W / 2, 52, { align: 'center' });
-  P.setFont('times', 'bold'); P.setFontSize(44); P.setTextColor(...lk.ink); P.text(book ? 'RESERVE A TABLE' : 'HUNGRY?', W / 2, P.y + 6, { align: 'center' });
-  P.setFontSize(22); P.setTextColor(...lk.accent); P.text(book ? 'Birthdays · dates · family dinners · meetings' : 'Scan, order, and we get it ready', W / 2, P.y + 20, { align: 'center' });
+  P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text(rooms ? 'GUESTHOUSE  ·  SEE OUR ROOMS' : book ? 'BOOK YOUR TABLE ONLINE' : 'ORDER ONLINE  ·  ' + [k.takeaway && 'TAKEAWAY', k.delivery && 'DELIVERY'].filter(Boolean).join(' & '), W / 2, 52, { align: 'center' });
+  P.setFont('times', 'bold'); P.setFontSize(44); P.setTextColor(...lk.ink); P.text(rooms ? 'STAY WITH US' : book ? 'RESERVE A TABLE' : 'HUNGRY?', W / 2, P.y + 6, { align: 'center' });
+  P.setFontSize(22); P.setTextColor(...lk.accent); P.text(rooms ? 'Photos, prices and booking on your phone' : book ? 'Birthdays · dates · family dinners · meetings' : 'Scan, order, and we get it ready', W / 2, P.y + 20, { align: 'center' });
   const qs = 92; drawQr(P, url, (W - qs) / 2, P.y + 34, qs);
   P.setFont('helvetica', 'normal'); P.setFontSize(12); P.setTextColor(80);
-  P.text(['Open your phone camera and point it at the code.', k.hours ? 'Hours: ' + k.hours : '', k.note || ''].filter(Boolean), W / 2, P.y + 140, { align: 'center' });
+  P.text(['Open your phone camera and point it at the code.', rooms ? '' : k.hours ? 'Hours: ' + k.hours : '', rooms ? '' : k.note || ''].filter(Boolean), W / 2, P.y + 140, { align: 'center' });
   P.setFontSize(9); P.setTextColor(130); P.text(url, W / 2, P.y + 166, { align: 'center' });
-  await saveBlob(P.output('blob'), book ? 'Book a table poster.pdf' : 'Order online poster.pdf', 'application/pdf');
+  await saveBlob(P.output('blob'), rooms ? 'Our rooms poster.pdf' : book ? 'Book a table poster.pdf' : 'Order online poster.pdf', 'application/pdf');
 };

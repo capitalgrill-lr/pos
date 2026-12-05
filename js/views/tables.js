@@ -93,7 +93,7 @@ addEventListener('pointerup', () => {
 addEventListener('click', e => { if (arranging && e.target.closest('.fmap.arr .mt')) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 // ---------- bookings (reservations) ----------
-const bookings = () => S.all('reservations', r => r.status === 'booked' && new Date(r.at) > Date.now() - 2 * 3600000).sort((a, b) => a.at.localeCompare(b.at));
+const bookings = () => S.all('reservations', r => r.status === 'booked' && r.kind !== 'room' && new Date(r.at) > Date.now() - 2 * 3600000).sort((a, b) => a.at.localeCompare(b.at));
 acts.rv_list = () => {
   const L = bookings();
   openModal(`${mhead('Bookings')}<button class="btn pri block" style="margin-bottom:12px" data-act="rv_edit" data-id="">+ New booking</button>

@@ -32,6 +32,7 @@ export function vRooms() {
   };
   return `<div class="page-h"><div><h1>Rooms</h1><span class="mut small">${stays.length} of ${rooms.length} occupied${stays.filter(s => new Date(s.check_out_due) < new Date()).length ? ' · ' + stays.filter(s => new Date(s.check_out_due) < new Date()).length + ' overdue' : ''}</span></div>
     ${M.isMgr(A.user) ? '<button class="btn" data-act="rm_edit" data-id="">+ Add room</button>' : ''}</div>
+    ${roomBookings()}
     ${rooms.length ? Object.keys(ROOM_TYPES).filter(t => rooms.some(r => r.type === t)).map(t => `<div class="area-h"><h3>${ROOM_TYPES[t]}s</h3><span class="mut small">${['hour', 'day'].map(m => { const i = roomItem(t, m); return i ? money(i.price, i.currency) + ' ' + (m === 'hour' ? '/hour' : '/day') : ''; }).filter(Boolean).join(' · ')}</span></div>
       <div class="tgrid">${rooms.filter(r => r.type === t).map(card).join('')}</div>`).join('')
       : `<p class="empty">No rooms yet.${M.isMgr(A.user) ? ' Tap “+ Add room” to add your guesthouse rooms.' : ' Ask a manager to add them.'}</p>`}
@@ -86,7 +87,29 @@ acts.rm_del = async el => {
 
 // ----- check in -----
 let ci = null;
-acts.rm_in = el => { ci = { roomId: el.dataset.id, mode: 'day', qty: 1 }; drawIn(); };
+acts.rm_in = el => { ci = { roomId: el.dataset.id, mode: 'day', qty: 1, ...(pendingBk ? { name: pendingBk.name, phone: pendingBk.phone, qty: pendingBk.nights || 1, bk: pendingBk.id } : {}) }; pendingBk = null; drawIn(); };
+
+// ---------- room bookings (from the "Our rooms" page or confirmed by staff) ----------
+let pendingBk = null;
+const upcoming = () => S.all('reservations', r => r.kind === 'room' && r.status === 'booked' && new Date(r.at).getTime() > Date.now() - 36 * 3600000).sort((a, b) => a.at.localeCompare(b.at));
+function roomBookings() {
+  const L = upcoming(); if (!L.length) return '';
+  return `<div class="card" style="margin-bottom:14px"><h2>Room bookings</h2><div class="list">${L.map(r => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(r.name)}</b> <span class="tag gold">${esc(ROOM_TYPES[r.room_type] || r.room_type || '')}</span><br>
+    <span class="mut small">Arriving ${dtm(r.at)} · ${r.nights || 1} night(s) · ${r.guests || 1} guest(s)${r.phone ? ' · ' + esc(r.phone) : ''}${r.notes ? ' · ' + esc(r.notes) : ''}</span></div>
+    <div class="row" style="flex:none;gap:6px"><button class="btn sm ghost" data-act="rb_cancel" data-id="${r.id}">Cancel</button><button class="btn sm go" data-act="rb_in" data-id="${r.id}">Check in</button></div></div>`).join('')}</div></div>`;
+}
+acts.rb_in = el => {
+  const r = S.get('reservations', el.dataset.id), free = S.all('rooms', x => x.active !== false && !activeStay(x.id)).sort((a, b) => (a.type === r.room_type ? 0 : 1) - (b.type === r.room_type ? 0 : 1) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!free.length) return toast('No free room right now');
+  openModal(`${mhead('Check in ' + esc(r.name))}<p class="mut" style="margin-top:0">Booked: ${esc(ROOM_TYPES[r.room_type] || r.room_type || '')} · ${r.nights || 1} night(s). Choose the room:</p>
+    <div class="tgrid">${free.map(x => `<button class="tbl" data-act="rb_pick" data-id="${x.id}" data-r="${r.id}"><b>${esc(x.name)}</b><span class="meta">${esc(ROOM_TYPES[x.type] || x.type)}${x.type === r.room_type ? ' ✓' : ''}</span></button>`).join('')}</div>`, { wide: true });
+};
+acts.rb_pick = el => { pendingBk = S.get('reservations', el.dataset.r); acts.rm_in(el); };
+acts.rb_cancel = async el => {
+  const r = S.get('reservations', el.dataset.id);
+  if (!(await ask('Cancel this booking?', esc(r.name) + ' · ' + dtm(r.at), 'Cancel booking', true))) return;
+  r.status = 'cancelled'; S.save('reservations', r); M.log('Cancelled a room booking', r.name); render();
+};
 function drawIn() {
   const r = S.get('rooms', ci.roomId), it = roomItem(r.type, ci.mode);
   const total = it ? it.price * ci.qty : 0;
@@ -116,6 +139,7 @@ acts.ci_go = () => {
   S.save('order_items', { order_id: o.id, item_id: it.id, name: `${it.name} · ${r.name}`, qty: ci.qty, price: it.price, currency: it.currency, area: 'Rooms', station: 'none', options: [], sent_qty: ci.qty, void: false });
   M.refreshTotals(o);
   const s = S.save('stays', { room_id: r.id, guest_name: name, phone: (ci.phone || '').trim() || null, mode: ci.mode, qty: ci.qty, check_in: now, check_out_due: dueAt(now, ci.mode, ci.qty), order_id: o.id });
+  if (ci.bk) { const bk = S.get('reservations', ci.bk); if (bk) { bk.status = 'arrived'; S.save('reservations', bk); } }
   M.log('Checked in a guest', `${r.name} · ${name} · ${ci.qty} ${ci.mode === 'hour' ? 'hour(s)' : 'day(s)'}`);
   closeModal(); toast(name + ' checked in to ' + r.name);
   ci = null; stayWin(s.id);

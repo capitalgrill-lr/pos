@@ -1,8 +1,9 @@
 // Printing, PDF and sharing for receipts, bills and kitchen slips.
 import { $, esc, toast } from './util.js';
 
-export function printText(text, withLogo = true) {
+export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
+  p.className = big ? 'big' : '';
   p.innerHTML = (withLogo ? '<img src="img/logo.jpg" alt="">' : '') + esc(text);
   setTimeout(() => window.print(), 60);
 }

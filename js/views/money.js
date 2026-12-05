@@ -6,6 +6,7 @@ import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '..
 import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { sendReport } from './dash.js';
 import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
+import { deviceCopy } from './backup.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -135,6 +136,7 @@ acts.dc_go = async () => {
   const m = dayMoney(day), dU = c.counted_usd - m.expectU, dL = c.counted_lrd - m.expectL;
   M.log('Closed the day', `${day} · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd)} · ${Math.abs(dU) < 0.01 && Math.abs(dL) < 1 ? 'drawer correct' : 'difference ' + usd(dU) + ' / ' + lrd(dL)}`);
   closeModal(); render(); toast('Day closed');
+  deviceCopy('day closed');
   sendReport([day]);
 };
 acts.dc_rep = () => sendReport([day]);

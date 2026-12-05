@@ -9,7 +9,8 @@ import { vLogin, shownName } from './views/login.js';
 import { vTables } from './views/tables.js';
 import { vOrder } from './views/order.js';
 import { vOrders } from './views/orders.js';
-import { vKitchen } from './views/kitchen.js';
+import { vKitchen, autoPrintTick } from './views/kitchen.js';
+import { autoBackupTick } from './views/backup.js';
 import { vSettings } from './views/settings.js';
 import { vRooms } from './views/rooms.js';
 import { vDocs } from './views/docs.js';
@@ -103,7 +104,8 @@ function checkNew() {
   knownNew = ids;
 }
 S.on(t => {
-  if (t !== 'sync' && t !== 'meta') checkNew();
+  if (t !== 'sync' && t !== 'meta') { checkNew(); if (A.user) autoPrintTick(); }
+  if (t === 'sync' && A.user) autoBackupTick();
   if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); if (t === 'sync') return; }
   if (modalOpen()) return;      // payment and edit windows refresh themselves
   later();
