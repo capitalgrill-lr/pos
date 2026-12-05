@@ -32,7 +32,8 @@ const NAV = [
   ['online', 'Online orders', 'online', till],
   ['orders', 'Bills', 'orders', floor],
   ['rooms', 'Rooms', 'rooms', floor],
-  ['kitchen', 'Kitchen', 'kitchen', () => true],
+  ['kitchen', 'Kitchen', 'kitchen', u => u.role !== 'bar'],
+  ['bar', 'Bar', 'bar', u => u.role !== 'kitchen'],
   ['docs', 'Bailey Caters', 'docs', u => till(u) || u.role === 'event_lead'],
   ['club', 'Rewards Club', 'gift', till],
   ['customers', 'Customers', 'customers', till],
@@ -52,9 +53,10 @@ function syncPill() {
 
 function shell(body) {
   const u = A.user, open = S.all('orders', o => o.status === 'open').length;
-  const newK = S.all('kitchen_tickets', k => k.status === 'new' && (u.role === 'kitchen' ? k.station === 'kitchen' : u.role === 'bar' ? k.station === 'bar' : true)).length;
+  const newK = S.all('kitchen_tickets', k => k.status === 'new' && (k.station || 'kitchen') === 'kitchen').length;
+  const newB = S.all('kitchen_tickets', k => k.status === 'new' && k.station === 'bar').length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
-  const badge = { orders: open, kitchen: newK, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
+  const badge = { orders: open, kitchen: newK, bar: newB, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
@@ -68,9 +70,9 @@ function screen() {
   if (needsSetup()) return vSetup();
   if (!A.user) return vLogin();
   const u = A.user;
-  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : 'kitchen';
+  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: vKitchen, settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -137,7 +139,7 @@ async function boot() {
     try {
       const s = JSON.parse(localStorage.getItem('cgpos-user') || 'null');
       const st = s && S.get('staff', s.id);
-      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = ['kitchen', 'bar'].includes(st.role) ? 'kitchen' : 'tables'; }
+      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = st.role === 'kitchen' ? 'kitchen' : st.role === 'bar' ? 'bar' : 'tables'; }
     } catch (e) {}
     draw();
   } catch (e) {

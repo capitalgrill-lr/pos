@@ -3,10 +3,9 @@ import * as S from '../store.js';
 import { esc, ago, mins, nowIso, toast } from '../util.js';
 import { A, acts, render } from '../ui.js';
 
-let station = '';
-export function vKitchen() {
-  const mine = A.user.role === 'kitchen' ? 'kitchen' : A.user.role === 'bar' ? 'bar' : station;
-  const all = S.all('kitchen_tickets', k => k.status !== 'served' && (!mine || k.station === mine));
+// Two separate screens: Kitchen shows only food, Bar shows only drinks.
+export function vKitchen(mine = 'kitchen') {
+  const all = S.all('kitchen_tickets', k => k.status !== 'served' && (k.station || 'kitchen') === mine);
   const col = (st, title, btn, next) => {
     const L = all.filter(k => k.status === st).sort((a, b) => a.created_at.localeCompare(b.created_at));
     return `<section class="kcol"><h3>${title}<span class="tag">${L.length}</span></h3>${L.length ? L.map(k => {
@@ -18,12 +17,10 @@ export function vKitchen() {
         ${k.cancel ? `<button class="btn block" data-act="kt_move" data-id="${k.id}" data-v="served">Seen ✓</button>` : `<button class="btn ${st === 'ready' ? '' : 'go'} block" data-act="kt_move" data-id="${k.id}" data-v="${next}">${btn}</button>`}</div>`;
     }).join('') : '<p class="empty">Nothing here</p>'}</section>`;
   };
-  return `<div class="page-h"><h1>${mine === 'bar' ? 'Bar orders' : mine === 'kitchen' ? 'Kitchen orders' : 'Kitchen & bar'}</h1>
-    ${A.user.role === 'kitchen' || A.user.role === 'bar' ? '' : `<div class="chips">${[['', 'All'], ['kitchen', 'Kitchen'], ['bar', 'Bar']].map(([v, l]) => `<button class="chip${station === v ? ' on' : ''}" data-act="kt_st" data-v="${v}">${l}</button>`).join('')}</div>`}</div>
+  return `<div class="page-h"><div><h1>${mine === 'bar' ? 'Bar orders' : 'Kitchen orders'}</h1><span class="mut small">${mine === 'bar' ? 'Drinks only. Food goes to the Kitchen screen.' : 'Food only. Drinks go to the Bar screen.'}</span></div></div>
     <div class="kcols">${col('new', 'New', 'Start preparing', 'cooking')}${col('cooking', 'Preparing', 'Ready ✓', 'ready')}${col('ready', 'Ready to serve', 'Served', 'served')}</div>
     <p class="mut small">Orders waiting 20 minutes or more turn red.</p>`;
 }
-acts.kt_st = el => { station = el.dataset.v; render(); };
 acts.kt_move = el => {
   const k = S.get('kitchen_tickets', el.dataset.id); if (!k) return;
   k.status = el.dataset.v; k.times = { ...(k.times || {}), [k.status]: nowIso() };

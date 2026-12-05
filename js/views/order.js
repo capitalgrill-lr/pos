@@ -110,10 +110,10 @@ acts.ln_dec = async el => {
   const l = S.get('order_items', el.dataset.id); if (!l) return;
   const sent = Number(l.sent_qty || 0);
   if (Number(l.qty) - 1 < sent) {
-    const ok = await approve(`Remove ${l.name} that was already sent to the ${l.station === 'bar' ? 'bar' : 'kitchen'}`, true); if (!ok) return;
+    const ok = await approve(`Remove ${l.name} that was already sent to the ${stationOf(l)}`, true); if (!ok) return;
     if (Number(l.qty) <= 1) { l.void = true; } else { l.qty = Number(l.qty) - 1; l.sent_qty = Math.min(sent, l.qty); }
     S.save('order_items', l);
-    if (l.station !== 'none') { const o = order(); S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: l.station || 'kitchen', table_label: o.table_label, server_name: A.user.name,
+    if (l.station !== 'none') { const o = order(); S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: stationOf(l), table_label: o.table_label, server_name: A.user.name,
       items: [{ name: l.name, qty: 1, note: '' }], note: 'CANCEL: do not make this · ' + ok.reason, cancel: true, status: 'new', times: { new: nowIso() } }); }
     M.log('Voided an item', `${l.name} on ${order().number} · ${ok.reason} · approved by ${ok.by}`);
   } else if (Number(l.qty) <= 1) S.remove('order_items', l);
@@ -136,19 +136,21 @@ acts.ln_notesave = el => {
 };
 
 // Send new items to the kitchen and bar screens.
+// Where a line is prepared: its own station, or by area when missing (drinks never go to the kitchen).
+export const stationOf = l => l.station || (l.area === 'Drinks' ? 'bar' : 'kitchen');
 // Send items not yet sent to the kitchen and bar screens. Returns the stations used.
 export function sendLines(o, by) {
   const lines = M.orderLines(o.id).filter(l => !l.void && l.station !== 'none' && Number(l.qty) > Number(l.sent_qty || 0));
   if (!lines.length) return [];
   for (const st of ['kitchen', 'bar']) {
-    const L = lines.filter(l => (l.station || 'kitchen') === st);
+    const L = lines.filter(l => stationOf(l) === st);
     if (!L.length) continue;
     S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: st, table_label: o.table_label, server_name: o.server_name || by,
       items: L.map(l => ({ name: l.name, qty: Number(l.qty) - Number(l.sent_qty || 0), note: l.note || '' })), note: o.channel && o.channel !== 'pos' ? (o.delivery ? 'DELIVERY' : o.channel === 'qr' ? 'Ordered from the table QR' : 'TAKEAWAY') + (o.note ? ' · ' + o.note : '') : '', status: 'new', times: { new: nowIso() } });
   }
   for (const l of lines) { l.sent_qty = Number(l.qty); S.save('order_items', l); }
   M.log('Sent to kitchen/bar', o.number + ' · ' + lines.length + ' item(s)');
-  return [...new Set(lines.map(l => l.station))];
+  return [...new Set(lines.map(stationOf))];
 }
 acts.od_send = () => {
   const o = order(); if (!o) return;
