@@ -10,7 +10,7 @@ export function look(key) {
   const b = M.brand(key);
   return b.key === 'bailey'
     ? { ...b, band: [15, 18, 26], accent: [196, 158, 58], accent2: [233, 205, 120], ink: [17, 20, 32], soft: [250, 246, 234], line: [228, 214, 170], logoHd: 'img/bailey-hd.jpg', ratio: 900 / 708 }
-    : { ...b, band: [8, 7, 7], accent: [207, 58, 34], accent2: [242, 176, 64], ink: [24, 18, 16], soft: [252, 244, 240], line: [236, 214, 205], logoHd: 'img/logo-hd.jpg', ratio: 900 / 757 };
+    : { ...b, band: [8, 7, 7], accent: [207, 58, 34], accent2: [242, 176, 64], ink: [24, 18, 16], soft: [252, 244, 240], line: [236, 214, 205], logoHd: 'img/logo-hd.jpg', ratio: 900 / 740 };
 }
 
 // A new A4 page set (jsPDF) with the business's letterhead on page 1.
