@@ -9,6 +9,7 @@ import { recipeCost } from './stock.js';
 import { backupCard, downloadBackup } from './backup.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 
+export const goTab = t => { tab = t; };
 let tab = 'business';
 const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['bailey', 'Bailey Caters'], ['device', 'Device & sync'], ['import', 'Old data']];
 
@@ -29,7 +30,8 @@ function business() {
     ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts], ['owner_wa', "Owner's WhatsApp number (for daily reports)", s.owner_wa]]
       .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
-    ${M.isMgr(A.user) ? backupCard() : ''}`;
+    ${M.isMgr(A.user) ? backupCard() : ''}
+    ${owner && S.meta.ckHidden ? '<button class="btn" style="margin-top:16px" data-act="ck_show">Show the setup checklist</button>' : ''}`;
 }
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
 acts.st_biz = async () => {

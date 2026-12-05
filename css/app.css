@@ -309,3 +309,6 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .rcount{position:absolute;bottom:10px;right:12px;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:2px 10px;font-size:12.5px;font-weight:800}
 .tbl.rphoto{background-size:cover;background-position:center;color:#fff;border-color:transparent}
 .tbl.rphoto .meta{color:#f1e7df}
+.ckbar{height:6px;border-radius:99px;background:var(--raise);margin-top:8px;width:220px;max-width:60vw;overflow:hidden}.ckbar i{display:block;height:100%;background:var(--pay)}
+.ck .ckmark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--raise);border:1px solid var(--line);color:var(--soft)}
+.ck.ok .ckmark{background:var(--pay);border-color:var(--pay);color:#fff}.ck.ok b{color:var(--soft);text-decoration:line-through}

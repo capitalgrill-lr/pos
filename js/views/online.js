@@ -45,6 +45,7 @@ function payLines() {
   return `Pay by *Orange Money*: merchant code *${s.om}* (dial *144*253# for L$ or *144*164# for US$)\nor *MTN MoMo*: merchant number *${s.momo}* (dial *156*3#).\nThen reply here with the transaction ID.`;
 }
 
+export const goTab = t => { tab = t; };
 let tab = 'orders';
 export function vOnline() {
   const k = online(), N = newOrders(), act = activeOrders(), B = bookingRequests();

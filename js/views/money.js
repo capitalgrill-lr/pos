@@ -26,6 +26,7 @@ export function dayMoney(d) {
   return r;
 }
 
+export const goTab = t => { mtab = t; };
 let mtab = 'day';
 acts.mo_tab = el => { mtab = el.dataset.v; render(); };
 export function vMoney() {

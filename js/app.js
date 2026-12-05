@@ -11,6 +11,7 @@ import { vOrder } from './views/order.js';
 import { vOrders } from './views/orders.js';
 import { vKitchen, autoPrintTick } from './views/kitchen.js';
 import { autoBackupTick } from './views/backup.js';
+import './views/checklist.js';
 import { vSettings } from './views/settings.js';
 import { vRooms } from './views/rooms.js';
 import { vDocs } from './views/docs.js';

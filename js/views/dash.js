@@ -12,6 +12,7 @@ import * as K from '../pdfkit.js';
 import { eventMoney } from './events.js';
 import { vInsights } from './insights.js';
 import { backupReminder } from './backup.js';
+import { checklistCard } from './checklist.js';
 
 // Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
@@ -79,7 +80,7 @@ export function vDash() {
   const rooms = S.all('rooms', x => x.active !== false), inRooms = S.all('stays', x => !x.checked_out_at);
   const head = `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · L$${r} = $1 · updates live</span></div><button class="btn" data-act="db_pdf">Report PDF</button></div>
     <div class="chips" style="margin-bottom:10px">${PERIODS.map(([k, l]) => `<button class="chip${period === k ? ' on' : ''}" data-act="db_p" data-v="${k}">${l}</button>`).join('')}</div>
-    ${tabChips()}${backupReminder()}`;
+    ${tabChips()}${backupReminder()}${checklistCard()}`;
   const closed = S.all('cash_counts', c => c.closed_at && D.includes(c.day)).sort((a, b) => b.day.localeCompare(a.day));
   const head2 = head + closed.map(c => `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>✓ Day <b>${esc(c.day)}</b> closed by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}${c.counted_usd != null ? ` · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)}` : ''}${c.note ? ' · ' + esc(c.note) : ''}</span><button class="btn sm" data-act="db_dayrep" data-v="${c.day}">Report</button></div>`).join('');
   if (tab === 'staff') return head2 + staffTab(s, atWork);

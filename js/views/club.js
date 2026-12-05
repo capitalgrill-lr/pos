@@ -95,6 +95,7 @@ function birthdayText(f) {
 }
 
 // ---------------- the screen ----------------
+export const goTab = t => { tab = t; };
 let tab = 'today', q = '';
 const TABS = [['today', 'Today'], ['members', 'Members'], ['rewards', 'Rewards'], ['promos', 'Promotions'], ['feedback', 'Feedback'], ['setup', 'Set-up & QR']];
 export function vClub() {
