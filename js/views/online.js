@@ -221,7 +221,7 @@ function setupPanel(k) {
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(orderUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="order">🖨 Poster</button></div></div></div>
       <h3>Table bookings</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(bookUrl(), 110)}</div><div><a href="${esc(bookUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(bookUrl())}</a>
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(bookUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="book">🖨 Poster</button></div></div></div>
-      <h3>Our rooms (guesthouse)</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(roomsUrl(), 110)}</div><div><a href="${esc(roomsUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(roomsUrl())}</a>
+      <h3>Our rooms (lodge)</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(roomsUrl(), 110)}</div><div><a href="${esc(roomsUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(roomsUrl())}</a>
         <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(roomsUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="rooms">🖨 Poster</button></div></div></div>
       <h3>Order from the table</h3><p class="mut small">One QR card per table. Guests scan it, order, and the order comes here marked with their table. Print, cut and put each card on its table.</p>
       <button class="btn go block" data-act="tq_print" ${tables.length ? '' : 'disabled'}>🖨 Print table numbers with QR codes (${tables.length})</button>
@@ -263,7 +263,7 @@ acts.tq_go = async () => {
     const x = big ? 0 : (i % 2) * cw, y = big ? 0 : Math.floor((i % 4) / 2) * ch, cx = x + cw / 2;
     // dark band with the logo
     P.setFillColor(...lk.band); P.rect(x, y, cw, 26 * k, 'F');
-    if (P.logo) try { const lw = 30 * k; P.addImage(P.logo, 'JPEG', cx - lw / 2, y + 2 * k, lw, lw / lk.ratio); } catch (e) {}
+    if (P.logo) try { const lw = 27 * k; P.addImage(P.logo, 'JPEG', cx - lw / 2, y + 2 * k, lw, lw / lk.ratio); } catch (e) {}
     P.setFillColor(...lk.accent); P.rect(x, y + 26 * k, cw, 1.2 * k, 'F');
     // TABLE + the number, as big as fits
     P.setFont('helvetica', 'bold'); P.setFontSize(11 * k); P.setTextColor(...lk.accent);
@@ -288,7 +288,7 @@ acts.tq_go = async () => {
 acts.on_poster = async el => {
   const kind = el.dataset.v, book = kind === 'book', rooms = kind === 'rooms', url = rooms ? roomsUrl() : book ? bookUrl() : orderUrl(), k = online(), W = 210;
   const P = await K.newDoc('cg', '', []), lk = P.lk; P.y = 66;
-  P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text(rooms ? 'GUESTHOUSE  ·  SEE OUR ROOMS' : book ? 'BOOK YOUR TABLE ONLINE' : 'ORDER ONLINE  ·  ' + [k.takeaway && 'TAKEAWAY', k.delivery && 'DELIVERY'].filter(Boolean).join(' & '), W / 2, 52, { align: 'center' });
+  P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text(rooms ? 'THE LODGE  ·  SEE OUR ROOMS' : book ? 'BOOK YOUR TABLE ONLINE' : 'ORDER ONLINE  ·  ' + [k.takeaway && 'TAKEAWAY', k.delivery && 'DELIVERY'].filter(Boolean).join(' & '), W / 2, 52, { align: 'center' });
   P.setFont('times', 'bold'); P.setFontSize(44); P.setTextColor(...lk.ink); P.text(rooms ? 'STAY WITH US' : book ? 'RESERVE A TABLE' : 'HUNGRY?', W / 2, P.y + 6, { align: 'center' });
   P.setFontSize(22); P.setTextColor(...lk.accent); P.text(rooms ? 'Photos, prices and booking on your phone' : book ? 'Birthdays · dates · family dinners · meetings' : 'Scan, order, and we get it ready', W / 2, P.y + 20, { align: 'center' });
   const qs = 92; drawQr(P, url, (W - qs) / 2, P.y + 34, qs);

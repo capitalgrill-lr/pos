@@ -1,4 +1,4 @@
-// Guesthouse: rooms, check-in (hourly or daily, priced in L$ from the menu), extend, check-out.
+// Lodge: rooms, check-in (hourly or daily, priced in L$ from the menu), extend, check-out.
 // Each stay opens a bill, so room service food and drinks go on the same bill.
 import * as S from '../store.js';
 import * as M from '../model.js';
@@ -35,7 +35,7 @@ export function vRooms() {
     ${roomBookings()}
     ${rooms.length ? Object.keys(ROOM_TYPES).filter(t => rooms.some(r => r.type === t)).map(t => `<div class="area-h"><h3>${ROOM_TYPES[t]}s</h3><span class="mut small">${['hour', 'day'].map(m => { const i = roomItem(t, m); return i ? money(i.price, i.currency) + ' ' + (m === 'hour' ? '/hour' : '/day') : ''; }).filter(Boolean).join(' · ')}</span></div>
       <div class="tgrid">${rooms.filter(r => r.type === t).map(card).join('')}</div>`).join('')
-      : `<p class="empty">No rooms yet.${M.isMgr(A.user) ? ' Tap “+ Add room” to add your guesthouse rooms.' : ' Ask a manager to add them.'}</p>`}
+      : `<p class="empty">No rooms yet.${M.isMgr(A.user) ? ' Tap “+ Add room” to add your lodge rooms.' : ' Ask a manager to add them.'}</p>`}
     ${M.isMgr(A.user) && rooms.length ? '<p class="mut small" style="margin-top:16px">Room prices come from Settings → Menu → Rooms. To rename a free room, tap it and choose “edit room”.</p>' : ''}`;
 }
 
@@ -134,7 +134,7 @@ acts.ci_go = () => {
   if (!name) return toast('Enter the guest name');
   if (activeStay(r.id)) return toast('This room is already taken');
   const st = M.settings(), now = nowIso();
-  const o = S.save('orders', { number: M.nextNumber(), status: 'open', table_id: null, table_label: r.name + ' · ' + name, place: 'Guesthouse',
+  const o = S.save('orders', { number: M.nextNumber(), status: 'open', table_id: null, table_label: r.name + ' · ' + name, place: 'Lodge',
     server_id: null, server_name: '', guests: null, discount_pct: 0, service_pct: 0, tax_pct: Number(st.tax) || 0, rate: M.rate(), total_usd: 0, total_lrd: 0, opened_at: now });
   S.save('order_items', { order_id: o.id, item_id: it.id, name: `${it.name} · ${r.name}`, qty: ci.qty, price: it.price, currency: it.currency, area: 'Rooms', station: 'none', options: [], sent_qty: ci.qty, void: false });
   M.refreshTotals(o);
@@ -171,7 +171,7 @@ acts.st_extgo = el => {
   const r = S.get('rooms', s.room_id), it = roomItem(r.type, s.mode);
   let o = s.order_id && S.get('orders', s.order_id);
   if (!o || o.status !== 'open') {   // first bill already paid: the extension goes on a new bill
-    o = S.save('orders', { number: M.nextNumber(), status: 'open', table_label: r.name + ' · ' + s.guest_name, place: 'Guesthouse', server_name: '', discount_pct: 0, service_pct: 0, tax_pct: Number(M.settings().tax) || 0, rate: M.rate(), total_usd: 0, total_lrd: 0, opened_at: nowIso() });
+    o = S.save('orders', { number: M.nextNumber(), status: 'open', table_label: r.name + ' · ' + s.guest_name, place: 'Lodge', server_name: '', discount_pct: 0, service_pct: 0, tax_pct: Number(M.settings().tax) || 0, rate: M.rate(), total_usd: 0, total_lrd: 0, opened_at: nowIso() });
     s.order_id = o.id;
   }
   if (it) S.save('order_items', { order_id: o.id, item_id: it.id, name: `${it.name} · ${r.name} (extra)`, qty: n, price: it.price, currency: it.currency, area: 'Rooms', station: 'none', options: [], sent_qty: n, void: false });

@@ -72,7 +72,7 @@ function drawFront(P, st, ox, oy, logos) {
   P.setFillColor(255, 255, 255); P.rect(ox, oy, CW, CH, 'F');
   P.setFillColor(dr, dg, db); P.rect(ox, oy, CW, 13, 'F');
   P.setFillColor(cr, cg_, cb); P.rect(ox, oy + 13, CW, 0.9, 'F');
-  if (logo) try { b.key === 'bailey' ? P.addImage(logo, 'JPEG', ox + 2, oy + 1.5, 17, 9.9) : P.addImage(logo, 'JPEG', ox + 3, oy + 1.8, 12.5, 9.2); } catch (e) {}
+  if (logo) try { b.key === 'bailey' ? P.addImage(logo, 'JPEG', ox + 2, oy + 1.5, 17, 9.9) : P.addImage(logo, 'JPEG', ox + 4, oy + 1.4, 11.4, 9.6); } catch (e) {}
   P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(10.5); P.text(b.name.toUpperCase(), ox + (b.key === 'bailey' ? 21 : 18), oy + 6.2);
   P.setFont('helvetica', 'normal'); P.setFontSize(5.6); P.text(b.tagline || '', ox + (b.key === 'bailey' ? 21 : 18), oy + 9.6);
   P.setFont('helvetica', 'bold'); P.setFontSize(6); P.setTextColor(232, 180, 80); P.text('STAFF ID', ox + CW - 3, oy + 6.2, { align: 'right' });

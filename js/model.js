@@ -13,13 +13,13 @@ export function brand(key) {
     for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
     return { key: 'bailey', logo: 'img/bailey.jpg', color: [184, 146, 42], dark: [17, 20, 32], ...b };
   }
-  return { key: 'cg', name: bizName(), tagline: 'Restaurant · Bar · Lounge · Guesthouse', logo: 'img/logo.jpg', color: [207, 58, 34], dark: [18, 14, 13],
+  return { key: 'cg', name: bizName(), tagline: 'Restaurant · Bar · Lodge', logo: 'img/logo.jpg', color: [207, 58, 34], dark: [18, 14, 13],
     address: s.address, phone: s.phone, email: s.email, om: s.om, momo: s.momo, bank: s.bank, tin: s.tin };
 }
 export const BAILEY = { name: 'Bailey Caters', tagline: 'Great Food · Good People', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
   terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
 export const AREAS = ['Food', 'Drinks', 'Rooms'];
-export const PLACES = ['Restaurant', 'Bar', 'Lounge', 'Guesthouse'];
+export const PLACES = ['Restaurant', 'Bar', 'Lodge'];
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
@@ -127,7 +127,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
   const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());
-  const o = [c(bizName().toUpperCase()), c('Restaurant & Lounge')];
+  const o = [c(bizName().toUpperCase()), c('Restaurant & Lodge')];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));
   if (st.phone) o.push(c('Tel ' + st.phone));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));

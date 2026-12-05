@@ -4,7 +4,7 @@ import { $, esc, toast } from './util.js';
 export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
   p.className = big ? 'big' : '';
-  p.innerHTML = (withLogo ? '<img src="img/logo.jpg" alt="">' : '') + esc(text);
+  p.innerHTML = (withLogo ? '<img src="img/logo-print.jpg" alt="">' : '') + esc(text);
   setTimeout(() => window.print(), 60);
 }
 
@@ -13,7 +13,7 @@ export const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspd
   const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => { jspdfP = null; rej(new Error('PDF maker did not load')); };
   document.head.append(s);
 })));
-export async function logoData(src = 'img/logo.jpg') {
+export async function logoData(src = 'img/logo-print.jpg') {
   try { const b = await (await fetch(src)).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (e) { return null; }
 }
 
@@ -23,7 +23,7 @@ export async function receiptPdf(text, filename, withLogo = true) {
   const lines = text.replace(/[   ]/g, ' ').split('\n'), lh = 4.2, top = withLogo ? 38 : 10;
   const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
   const logo = withLogo ? await logoData() : null;
-  if (logo) try { d.addImage(logo, 'JPEG', 22, 4, 36, 26.5); } catch (e) {}
+  if (logo) try { d.addImage(logo, 'JPEG', 23.5, 4, 33, 26.8); } catch (e) {}
   d.setFont('courier', 'normal'); d.setFontSize(9);
   lines.forEach((l, i) => d.text(l, 6, top + i * lh));
   await saveBlob(d.output('blob'), filename, 'application/pdf');

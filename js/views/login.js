@@ -22,7 +22,7 @@ function brandPanel() {
   return `<aside class="lg-brand">
     <img class="lg-logo" src="img/logo-hd.jpg" alt="${esc(M.bizName())}">
     <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
-    <div class="lg-tag">Restaurant · Bar · Lounge · Guesthouse</div>
+    <div class="lg-tag">Restaurant · Bar · Lodge</div>
     <div class="lg-clock" id="lg-clock"><b>${c.t}</b><small>${c.d}</small></div>
     <div class="lg-foot"><span class="lg-dev">${icon('settings')} ${esc(dev)}</span>
       <span class="lg-bc"><img src="img/bailey-hd.jpg" alt=""> Bailey Caters · catering & events</span></div>
