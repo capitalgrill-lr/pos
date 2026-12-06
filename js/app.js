@@ -150,5 +150,26 @@ async function boot() {
     $('#app').innerHTML = `<div class="login"><h1>Could not start</h1><p class="sub">${esc(e.message || e)}</p><p class="sub">Private browsing can block storage. Open the app in a normal browser window.</p></div>`;
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  watchForUpdates();
+}
+// New version published? Phones keep the app open for days, so check whenever it comes back to the screen
+// (and every 30 minutes) and reload by itself when nothing is open. Everything is saved on the device first.
+const swVersion = async () => { try { const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text(); return (t.match(/VERSION = '([^']+)'/) || [])[1] || null; } catch (e) { return null; } };
+async function checkUpdate() {
+  if (!navigator.onLine || !('caches' in window)) return;
+  const v = await swVersion(); if (!v) return;
+  const mine = (await caches.keys()).find(k => k.startsWith('cgpos2-'));
+  if (!mine || mine === v) return;
+  let done = null; try { done = sessionStorage.getItem('cg-updated-to'); } catch (e) {}
+  if (done === v) return;                                    // already reloaded once for this version
+  if (document.querySelector('#modal .ov') || document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; // not while someone is busy
+  try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
+  try { sessionStorage.setItem('cg-updated-to', v); } catch (e) {}
+  toast('Updating to the new version…'); setTimeout(() => location.reload(), 1500);
+}
+function watchForUpdates() {
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  setInterval(checkUpdate, 30 * 60000);
 }
 boot();
