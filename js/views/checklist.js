@@ -43,12 +43,16 @@ export function checklistCard() {
   const u = A.user; if (!u || u.role !== 'owner' && (S.meta.account || {}).role !== 'owner' || S.meta.ckHidden) return '';
   const L = items(), done = L.filter(x => x.done).length;
   if (done === L.length) return '';
-  const pct = Math.round(done / L.length * 100);
-  return `<div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><div><h2 style="margin:0">Setup checklist · ${done} of ${L.length} done</h2>
+  const pct = Math.round(done / L.length * 100), todo = L.map((x, i) => ({ ...x, n: i + 1 })).filter(x => !x.done);
+  const show = open ? L.map((x, i) => ({ ...x, n: i + 1 })) : todo.slice(0, 3);
+  return `<div class="card ckcard" style="margin-bottom:12px"><div class="page-h" style="margin:0 0 8px"><div><h2 style="margin:0">Setup checklist · ${done} of ${L.length} done</h2>
       <div class="ckbar"><i style="width:${pct}%"></i></div></div><button class="btn sm ghost" data-act="ck_hide">Hide</button></div>
-    <div class="list">${L.map((x, i) => `<div class="li ck${x.done ? ' ok' : ''}"><span class="ckmark">${x.done ? '✓' : i + 1}</span><div class="grow"><b>${esc(x.title)}</b><br><span class="mut small">${esc(x.hint)}</span></div>
-      ${x.done ? '' : x.manual ? `<button class="btn sm" data-act="ck_tick" data-v="${x.manual}">Done ✓</button>` : `<button class="btn sm go" data-act="ck_go" data-v="${x.view}" data-t="${x.sub || ''}">Go ›</button>`}</div>`).join('')}</div></div>`;
+    <div class="list">${show.map(x => `<div class="li ck${x.done ? ' ok' : ''}"><span class="ckmark">${x.done ? '✓' : x.n}</span><div class="grow"><b>${esc(x.title)}</b><br><span class="mut small">${esc(x.hint)}</span></div>
+      ${x.done ? '' : x.manual ? `<button class="btn sm" data-act="ck_tick" data-v="${x.manual}">Done ✓</button>` : `<button class="btn sm go" data-act="ck_go" data-v="${x.view}" data-t="${x.sub || ''}">Go ›</button>`}</div>`).join('')}</div>
+    <button class="btn ghost block" style="margin-top:8px" data-act="ck_open">${open ? 'Show less' : `See all ${L.length} steps (${todo.length} to do)`}</button></div>`;
 }
+let open = false;
+acts.ck_open = () => { open = !open; render(); };
 acts.ck_go = el => {
   const v = el.dataset.v, t = el.dataset.t;
   if (t) ({ settings: setTab, online: onTab, money: moTab, club: clTab })[v]?.(t);

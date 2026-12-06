@@ -12,7 +12,9 @@ import * as K from '../pdfkit.js';
 import { eventMoney } from './events.js';
 import { vInsights } from './insights.js';
 import { backupReminder } from './backup.js';
+const needBackup = () => A.user && (A.user.role === 'owner' || (S.meta.account || {}).role === 'owner') && Date.now() - (S.meta.lastBackup || 0) > 7 * 864e5;
 import { checklistCard } from './checklist.js';
+import { lowStock } from './stock.js';
 
 // Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
@@ -80,29 +82,100 @@ export function vDash() {
   const rooms = S.all('rooms', x => x.active !== false), inRooms = S.all('stays', x => !x.checked_out_at);
   const head = `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · L$${r} = $1 · updates live</span></div><button class="btn" data-act="db_pdf">Report PDF</button></div>
     <div class="chips" style="margin-bottom:10px">${PERIODS.map(([k, l]) => `<button class="chip${period === k ? ' on' : ''}" data-act="db_p" data-v="${k}">${l}</button>`).join('')}</div>
-    ${tabChips()}${backupReminder()}${checklistCard()}`;
+    ${tabChips()}`;
   const closed = S.all('cash_counts', c => c.closed_at && D.includes(c.day)).sort((a, b) => b.day.localeCompare(a.day));
   const head2 = head + closed.map(c => `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>✓ Day <b>${esc(c.day)}</b> closed by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}${c.counted_usd != null ? ` · counted ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)}` : ''}${c.note ? ' · ' + esc(c.note) : ''}</span><button class="btn sm" data-act="db_dayrep" data-v="${c.day}">Report</button></div>`).join('');
   if (tab === 'staff') return head2 + staffTab(s, atWork);
   if (tab === 'activity') return head2 + activityTab(s);
-  return head2 + `<div class="cards3">
-      <div class="card"><small class="mut">Sales</small><div class="big num">${usd(s.sales)}</div><span class="mut small">${lrd(s.sales * r)} · ${s.paid.length} bills · avg ${usd(s.paid.length ? s.sales / s.paid.length : 0)}</span></div>
-      <div class="card"><small class="mut">Money received</small><div class="big num">${usd(s.inU)}</div><span class="mut small">+ ${lrd(s.inL)}</span></div>
-      <div class="card"><small class="mut">Expenses</small><div class="big num">${usd(s.expU)}</div><span class="mut small">+ ${lrd(s.expL)}</span></div>
-      <div class="card"><small class="mut">Open bills now</small><div class="big num">${usd(openU)}</div><span class="mut small">${open.length} not paid yet</span></div>
-      <div class="card"><small class="mut">Owed on invoices</small><div class="big num">${usd(owed)}</div><span class="mut small">catering & accounts</span></div>
-      ${bcCard(D)}
-      <div class="card"><small class="mut">Now</small><div class="big num">${atWork.length} at work</div><span class="mut small">${inRooms.length}/${rooms.length} rooms taken${s.voided.length ? ' · ' + s.voided.length + ' voided sale(s)' : ''}</span></div></div>
-    <div class="cols2" style="margin-top:14px">
-      <div class="card"><h2>Sales by area</h2>${bars(Object.entries(s.area).sort((a, b) => b[1] - a[1]), usd)}</div>
-      <div class="card"><h2>${D.length > 1 ? 'Sales by day' : 'Sales by hour'}</h2>${D.length > 1 ? bars(s.perDay.map(([d, v]) => [d.slice(5), v]), usd) : bars(s.hours.map((v, h) => [String(h).padStart(2, '0') + ':00', v]).filter(x => x[1] > 0), usd)}</div>
-      <div class="card"><h2>How customers paid</h2><table><tbody>${Object.entries(s.methods).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : ''}</td><td class="n">${v.LRD ? lrd(v.LRD) : ''}</td></tr>`).join('') || '<tr><td class="mut">Nothing yet</td></tr>'}</tbody></table></div>
-      <div class="card"><h2>Best sellers</h2><table><tbody>${s.top.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n mut">${v.qty}×</td><td class="n">${usd(v.usd)}</td></tr>`).join('') || '<tr><td class="mut">Nothing yet</td></tr>'}</tbody></table></div>
-      <div class="card"><h2>Money taken by</h2>${bars(Object.entries(s.byStaff).sort((a, b) => b[1] - a[1]), usd)}</div>
-      <div class="card"><h2>Sales by server</h2>${bars(Object.entries(s.bySrv).sort((a, b) => b[1] - a[1]), usd)}</div>
-    </div>
-    ${s.voidItems || s.voided.length || s.discounts ? `<div class="warnbox" style="margin-top:14px">Watch: ${s.voided.length} voided sale(s), ${s.voidItems} item(s) removed after sending, ${s.discounts} discount(s). See Activity for who approved them.</div>` : ''}`;
+  return head2 + overview(D, s, { open, openU, owed, atWork, rooms, inRooms });
 }
+
+// ---------- overview: built to answer, at a glance on a phone, "how are we doing and what needs me?" ----------
+const PAYCOL = { 'Cash': '#11865a', 'Orange Money': '#f28c28', 'MTN MoMo': '#f2c230', 'Card': '#3b6fd8', 'Bank transfer': '#7a5bd0', 'Account': '#a1887f', 'Loyalty points': '#c2185b' };
+function prevDays(D) {
+  const n = D.length;
+  if (period === 'month') { const f = D[0], pm = new Date(f + 'T12:00:00'); pm.setMonth(pm.getMonth() - 1); const p0 = pm.toISOString().slice(0, 10); return [...Array(n)].map((_, i) => shift(p0, i)); }
+  return D.map(d => shift(d, -n));
+}
+function compare(D, s) {
+  const P = prevDays(D), st = M.settings(), set = new Set(P), now = new Date();
+  // minutes since the business day started (it starts at the "day ends" hour, e.g. 5 AM)
+  const into = t => { const x = new Date(t); return (x.getHours() * 60 + x.getMinutes() - (Number(st.dayEnd) || 5) * 60 + 1440) % 1440; };
+  const cut = period === 'today' ? into(now) : null;   // today: compare with yesterday up to this time
+  const prev = S.all('orders', o => o.status === 'paid' && o.closed_at && set.has(dayKey(o.closed_at, st.dayEnd)) && (cut == null || into(o.closed_at) <= cut));
+  const pv = prev.reduce((a, o) => a + Number(o.total_usd || 0), 0);
+  return { pv, pn: prev.length, label: { today: 'yesterday by this time', yesterday: 'the day before', week: 'the 7 days before', month: 'the same days last month' }[period] };
+}
+function spark(vals, labels) {
+  const max = Math.max(...vals, 0.0001), any = vals.some(v => v > 0);
+  return `<div class="spark">${vals.map((v, i) => `<i style="height:${any ? Math.max(4, v / max * 100).toFixed(0) : 4}%" title="${esc(labels[i])} · ${usd(v)}"></i>`).join('')}</div>`;
+}
+function overview(D, s, x) {
+  const r = M.rate(), c = compare(D, s), ch = c.pv ? (s.sales - c.pv) / c.pv * 100 : null;
+  const bills = s.paid.length, avg = bills ? s.sales / bills : 0, guests = s.paid.reduce((a, o) => a + (Number(o.guests) || 0), 0);
+  const multi = D.length > 1, vals = multi ? s.perDay.map(p => p[1]) : s.hours.slice(6).concat(s.hours.slice(0, 6));
+  const labels = multi ? s.perDay.map(p => p[0].slice(5)) : [...Array(24)].map((_, i) => ((i + 6) % 24) + ':00');
+  const peak = multi ? null : s.hours.indexOf(Math.max(...s.hours));
+  const inUsd = s.inU + s.inL / r, outUsd = s.expU + s.expL / r, net = inUsd - outUsd;
+  const plabel = PERIODS.find(p => p[0] === period)[1];
+  // what needs attention now
+  const till = A.user && ['owner', 'manager', 'cashier'].includes(A.user.role);
+  const newOnline = S.all('orders', o => o.status === 'pending' && o.online_status === 'new').length;
+  const bookReq = S.all('reservations', r => r.status === 'requested').length;
+  const low = lowStock().length;
+  const shortN = S.all('shifts', sh => sh.closed_at && D.includes(dayKey(sh.closed_at, M.settings().dayEnd))).filter(sh => (Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r < -0.009);
+  const shortAmt = shortN.reduce((a, sh) => a - ((Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r), 0);
+  const kitchenLate = S.all('kitchen_tickets', k => k.status !== 'served' && k.status !== 'ready' && Date.now() - new Date(k.created_at).getTime() > 20 * 60000).length;
+  const alerts = [
+    newOnline && ['🛎', `${newOnline} online order${newOnline > 1 ? 's' : ''} waiting`, 'online', 'orders', 'hot'],
+    bookReq && ['📅', `${bookReq} booking request${bookReq > 1 ? 's' : ''}`, 'online', 'bookings', 'hot'],
+    kitchenLate && ['⏱', `${kitchenLate} kitchen/bar order${kitchenLate > 1 ? 's' : ''} over 20 min`, 'kitchen', '', 'warn'],
+    x.open.length && ['🧾', `${x.open.length} open bill${x.open.length > 1 ? 's' : ''} · ${usd(x.openU)}`, 'orders', '', 'info'],
+    shortN.length && ['⚠️', `Till short ${usd(shortAmt)} (${[...new Set(shortN.map(sh => sh.staff_name))].join(', ')})`, 'money', 'shifts', 'warn'],
+    low && ['📦', `${low} stock item${low > 1 ? 's' : ''} running low`, 'stock', '', 'warn'],
+    needBackup() && ['💾', 'Save a backup (none this week)', 'settings', 'business', 'info'],
+    (s.voided.length + s.voidItems) && ['✋', `${s.voided.length} cancelled sale(s), ${s.voidItems} item(s) removed`, 'dash', '', 'warn'],
+  ].filter(Boolean);
+  // how customers paid, in US$
+  const pays = Object.entries(s.methods).map(([k, v]) => [k, v.USD + v.LRD / r]).filter(p => p[1] > 0.004).sort((a, b) => b[1] - a[1]);
+  const payTot = pays.reduce((a, p) => a + p[1], 0);
+  const areas = Object.entries(s.area).sort((a, b) => b[1] - a[1]), areaTot = areas.reduce((a, p) => a + p[1], 0);
+  const ACOL = ['#cf3a22', '#f2b040', '#11865a', '#3b6fd8', '#7a5bd0'];
+  const tablesAll = S.all('floor_tables').length, tablesBusy = new Set(x.open.filter(o => o.table_id).map(o => o.table_id)).size;
+  const topMax = Math.max(1, ...s.top.map(t => t[1].usd));
+  return `
+  <section class="hero">
+    <div class="hero-top"><span class="hero-k">${esc(plabel)} · sales</span>${ch == null ? '' : `<span class="trend ${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(0)}%</span>`}</div>
+    <div class="hero-v num">${usd(s.sales)}</div>
+    <div class="hero-s">${lrd(s.sales * r)} · ${c.pv || c.pn ? `${usd(c.pv)} ${esc(c.label)}` : 'nothing to compare yet'}</div>
+    ${spark(vals, labels)}
+    <div class="hero-axis">${multi ? `<span>${esc(labels[0])}</span><span>${esc(labels[labels.length - 1])}</span>` : '<span>6 AM</span><span>noon</span><span>6 PM</span><span>midnight</span>'}</div>
+    <div class="hero-stats"><div><b class="num">${bills}</b><small>bills</small></div><div><b class="num">${usd(avg)}</b><small>average bill</small></div><div><b class="num">${peak != null && s.hours[peak] ? peak + ':00' : guests || '—'}</b><small>${peak != null && s.hours[peak] ? 'busiest hour' : 'guests'}</small></div></div>
+  </section>
+  ${alerts.length ? `<div class="alerts">${alerts.map(([ic, t, v, tb, k]) => `<button class="alert ${k}" data-act="ck_go" data-v="${v}" data-t="${tb}"><span>${ic}</span><b>${esc(t)}</b><i>›</i></button>`).join('')}</div>` : `<div class="alerts"><div class="alert ok"><span>✅</span><b>Nothing needs you right now</b></div></div>`}
+  <div class="tiles">
+    <div class="tile"><small>Money in</small><b class="num">${usd(inUsd)}</b><span>${usd(s.inU)} + ${lrd(s.inL)}</span></div>
+    <div class="tile"><small>Money out</small><b class="num">${usd(outUsd)}</b><span>expenses</span></div>
+    <div class="tile ${net >= 0 ? 'good' : 'bad'}"><small>Left after expenses</small><b class="num">${usd(net)}</b><span>${lrd(net * r)}</span></div>
+    <div class="tile"><small>Owed to us</small><b class="num">${usd(x.owed)}</b><span>invoices</span></div>
+  </div>
+  <div style="margin-top:12px">${checklistCard()}</div>
+  <div class="cols2" style="margin-top:2px">
+    <div class="card"><h2>How customers paid</h2>${payTot ? `<div class="stack">${pays.map(([k, v]) => `<i style="width:${(v / payTot * 100).toFixed(1)}%;background:${PAYCOL[k] || '#999'}"></i>`).join('')}</div>
+      <div class="legend">${pays.map(([k, v]) => `<div><span class="dot" style="background:${PAYCOL[k] || '#999'}"></span>${esc(k)}<b class="num">${usd(v)}</b><em>${(v / payTot * 100).toFixed(0)}%</em></div>`).join('')}</div>` : '<p class="mut small">No payments yet.</p>'}</div>
+    <div class="card"><h2>Right now</h2><div class="now">
+      <div><b class="num">${tablesBusy}<small>/${tablesAll}</small></b><span>tables busy</span></div>
+      <div><b class="num">${x.inRooms.length}<small>/${x.rooms.length}</small></b><span>rooms taken</span></div>
+      <div><b class="num">${x.atWork.length}</b><span>staff at work</span></div></div>
+      ${x.atWork.length ? `<div class="faces">${x.atWork.slice(0, 8).map(a => `<span title="${esc(a.staff_name)}">${esc(initials(a.staff_name))}</span>`).join('')}${x.atWork.length > 8 ? `<span>+${x.atWork.length - 8}</span>` : ''}</div>` : ''}</div>
+    <div class="card"><h2>Best sellers</h2>${s.top.length ? `<div class="tops">${s.top.slice(0, 6).map(([k, v], i) => `<div><span class="rk">${i + 1}</span><span class="nm">${esc(k)}<i style="width:${(v.usd / topMax * 100).toFixed(0)}%"></i></span><span class="q">${v.qty}×</span><b class="num">${usd(v.usd)}</b></div>`).join('')}</div>` : '<p class="mut small">No sales yet.</p>'}</div>
+    <div class="card"><h2>Sales by area</h2>${areaTot ? `<div class="stack">${areas.map(([k, v], i) => `<i style="width:${(v / areaTot * 100).toFixed(1)}%;background:${ACOL[i % 5]}"></i>`).join('')}</div>
+      <div class="legend">${areas.map(([k, v], i) => `<div><span class="dot" style="background:${ACOL[i % 5]}"></span>${esc(k)}<b class="num">${usd(v)}</b><em>${(v / areaTot * 100).toFixed(0)}%</em></div>`).join('')}</div>` : '<p class="mut small">No sales yet.</p>'}</div>
+    ${bcCard(D)}
+    <div class="card"><h2>Staff</h2><h3 class="mini">Money taken by</h3>${bars(Object.entries(s.byStaff).sort((a, b) => b[1] - a[1]), usd)}<h3 class="mini" style="margin-top:12px">Sales by server</h3>${bars(Object.entries(s.bySrv).sort((a, b) => b[1] - a[1]), usd)}</div>
+  </div>`;
+}
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
 function staffTab(s, atWork) {
   const hrs = a => ((new Date(a.clock_out || Date.now()) - new Date(a.clock_in)) / 3600000);
