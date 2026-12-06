@@ -312,3 +312,23 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .ckbar{height:6px;border-radius:99px;background:var(--raise);margin-top:8px;width:220px;max-width:60vw;overflow:hidden}.ckbar i{display:block;height:100%;background:var(--pay)}
 .ck .ckmark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--raise);border:1px solid var(--line);color:var(--soft)}
 .ck.ok .ckmark{background:var(--pay);border-color:var(--pay);color:#fff}.ck.ok b{color:var(--soft);text-decoration:line-through}
+
+/* ---------- phone-friendly layouts ---------- */
+.cols2{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qrl{display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.qrl:first-of-type{padding-top:4px}
+.qrr{flex:1;min-width:0}
+.qurl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--soft)}
+.qbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.qbtns .btn{flex:0 0 auto}
+.btn.wrap{white-space:normal;height:auto;min-height:48px;line-height:1.25;margin-top:6px}
+@media (max-width:420px){.qrl .qrbox svg{width:84px;height:84px}}
+.page-h>div:first-child{flex:1 1 220px;min-width:0}
+.nav a svg{flex:none}
+@media (max-width:860px){
+  .cards3{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cards3 .card{padding:12px 14px}.cards3 .big{font-size:22px}
+  .page-h>div:first-child h1{font-size:24px}
+}
+.only-phone{display:none}
+@media (max-width:700px){.only-phone{display:grid}.only-wide{display:none!important}}

@@ -203,7 +203,7 @@ function setupPanel(k) {
   const owner = (S.meta.account || {}).role === 'owner', dis = owner ? '' : 'disabled', id = biz();
   const tables = S.all('floor_tables').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const chk = (key, label, hint) => `<label class="tgl"><input type="checkbox" id="on-${key}" ${k[key] ? 'checked' : ''} ${dis}><span><b>${label}</b>${hint ? '<br><span class="mut small">' + hint + '</span>' : ''}</span></label>`;
-  return `<div class="grid2" style="gap:16px;align-items:start"><div class="card"><h2>Settings</h2>${owner ? '' : '<div class="info">Only the owner login can change these.</div>'}
+  return `<div class="cols2"><div class="card"><h2>Settings</h2>${owner ? '' : '<div class="info">Only the owner login can change these.</div>'}
     ${chk('enabled', 'Online ordering is open', 'Turn off when the kitchen closes.')}
     ${chk('takeaway', 'Takeaway (pickup)', '')}
     ${chk('delivery', 'Delivery', 'Customers choose their area; the fee is added.')}
@@ -217,16 +217,23 @@ function setupPanel(k) {
     ${owner ? '<button class="btn pri block" data-act="on_save">Save</button>' : ''}
     <p class="mut small" style="margin-bottom:0">Happy hour and time specials are set per item: Settings → Menu → item → Special price.</p></div>
     <div class="card"><h2>Links and QR codes</h2>${id ? `
-      <h3>Takeaway & delivery</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(orderUrl(), 110)}</div><div><a href="${esc(orderUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(orderUrl())}</a>
-        <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(orderUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="order">🖨 Poster</button></div></div></div>
-      <h3>Table bookings</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(bookUrl(), 110)}</div><div><a href="${esc(bookUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(bookUrl())}</a>
-        <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(bookUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="book">🖨 Poster</button></div></div></div>
-      <h3>Our rooms (lodge)</h3><div class="row" style="align-items:center;margin:8px 0 14px"><div class="qrbox">${qrSvg(roomsUrl(), 110)}</div><div><a href="${esc(roomsUrl())}" target="_blank" rel="noopener" class="small" style="word-break:break-all">${esc(roomsUrl())}</a>
-        <div class="row" style="flex-wrap:wrap;margin-top:8px;gap:6px"><button class="btn sm" data-act="on_copy" data-v="${esc(roomsUrl())}">📋 Copy</button><button class="btn sm" data-act="on_poster" data-v="rooms">🖨 Poster</button></div></div></div>
+      ${qrLink('Takeaway & delivery', orderUrl(), 'order')}
+      ${qrLink('Table bookings', bookUrl(), 'book')}
+      ${qrLink('Our rooms (lodge)', roomsUrl(), 'rooms')}
       <h3>Order from the table</h3><p class="mut small">One QR card per table. Guests scan it, order, and the order comes here marked with their table. Print, cut and put each card on its table.</p>
-      <button class="btn go block" data-act="tq_print" ${tables.length ? '' : 'disabled'}>🖨 Print table numbers with QR codes (${tables.length})</button>
+      <button class="btn go block wrap" data-act="tq_print" ${tables.length ? '' : 'disabled'}>🖨 Print table QR cards (${tables.length})</button>
       <p class="mut small" style="margin-bottom:0">Put the links in your WhatsApp status, Facebook page and Google profile.</p>` : '<p class="mut">Sync first.</p>'}</div></div>`;
 }
+// One link with its QR code: short address, copy, share and poster buttons. Fits a phone screen.
+const shortUrl = u => u.replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+const qrLink = (title, url, poster) => `<div class="qrl"><div class="qrbox">${qrSvg(url, 104)}</div><div class="qrr"><h3 style="margin:0 0 2px">${title}</h3>
+  <a class="qurl" href="${esc(url)}" target="_blank" rel="noopener">${esc(shortUrl(url))}</a>
+  <div class="qbtns"><button class="btn sm" data-act="on_copy" data-v="${esc(url)}">📋 Copy</button><button class="btn sm" data-act="on_share" data-v="${esc(url)}" data-t="${esc(title)}">💬 Share</button><button class="btn sm" data-act="on_poster" data-v="${poster}">🖨 Poster</button></div></div></div>`;
+acts.on_share = async el => {
+  const url = el.dataset.v, text = M.bizName() + ' · ' + el.dataset.t;
+  if (navigator.share) { try { await navigator.share({ title: text, text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+};
 acts.on_copy = async el => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Link copied'); } catch (e) { toast(el.dataset.v); } };
 acts.on_save = async () => {
   const g = id => $('#on-' + id), areas = g('areas').value.split('\n').map(l => l.split(/=|:/)).filter(p => p[0].trim()).map(p => ({ name: p[0].trim(), fee: Math.max(0, parseFloat(p[1]) || 0) }));

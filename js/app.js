@@ -31,7 +31,7 @@ const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), 
 const NAV = [
   ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
   ['tables', 'Tables', 'tables', floor],
-  ['online', 'Online orders', 'online', till],
+  ['online', 'Online', 'online', till],
   ['orders', 'Bills', 'orders', floor],
   ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', u => u.role !== 'bar'],

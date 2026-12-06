@@ -23,8 +23,8 @@ export function vPurchases() {
   const all = S.all('purchases', p => p.status !== 'cancelled').sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created_at.localeCompare(a.created_at));
   const list = all.filter(p => pFilter === 'all' ? true : pFilter === 'open' ? p.status === 'ordered' : pFilter === 'owe' ? owedOf(p) > 0.004 : true);
   const owe = all.reduce((a, p) => a + owedUsd(p), 0), late = all.filter(p => owedOf(p) > 0.004 && p.due_date && p.due_date < today());
-  return `<div class="page-h" style="margin-bottom:10px"><div class="chips">${[['open', 'Waiting for delivery'], ['owe', 'Not fully paid'], ['all', 'All']].map(([k, l]) => `<button class="chip${pFilter === k ? ' on' : ''}" data-act="pu_f" data-v="${k}">${l}</button>`).join('')}</div>
-    <button class="btn pri" data-act="pu_new">+ Purchase order</button></div>
+  return `<button class="btn pri" style="margin-bottom:12px" data-act="pu_new">+ Purchase order</button>
+    <div class="chips" style="margin-bottom:12px">${[['open', 'Waiting for delivery'], ['owe', 'Not fully paid'], ['all', 'All']].map(([k, l]) => `<button class="chip${pFilter === k ? ' on' : ''}" data-act="pu_f" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="cards3" style="margin-bottom:12px"><div class="card"><small class="mut">We owe suppliers</small><div class="big num">${usd(owe)}</div><span class="mut small">${late.length ? `<b style="color:var(--flame-d)">${late.length} overdue</b>` : 'nothing overdue'}</span></div>
       <div class="card"><small class="mut">Waiting for delivery</small><div class="big num">${all.filter(p => p.status === 'ordered').length}</div></div></div>
     <div class="list">${list.map(p => `<button class="li" data-act="pu_open" data-id="${p.id}"><div class="grow"><b>${esc(p.number)} · ${esc(p.supplier_name || 'No supplier')}</b> ${p.status === 'ordered' ? '<span class="tag gold">ordered</span>' : owedOf(p) > 0.004 ? `<span class="tag red">owe ${money(owedOf(p), p.currency)}</span>` : '<span class="tag green">paid</span>'}<br>
