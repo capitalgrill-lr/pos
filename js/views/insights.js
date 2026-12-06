@@ -76,8 +76,8 @@ export function vInsights() {
   const maxH = Math.max(1, ...a.hours), busy = a.hours.indexOf(Math.max(...a.hours)), bestDay = a.wd.indexOf(Math.max(...a.wd));
   const ro = reorderList(), srv = Object.entries(a.bySrv).sort((x, y) => y[1].usd - x[1].usd);
   const tile = (l, v, pv, f = usd, good = 1) => `<div class="card"><small class="mut">${l}</small><div class="big num">${f(v)}</div>${arrow(v, pv, good)} <span class="mut small">vs ${f(pv)}</span></div>`;
-  return `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><div class="chips" style="flex:1">${[['week', 'Last 7 days'], ['lastweek', 'Week before'], ['month', 'This month']].map(([k, l]) => `<button class="chip${kind === k ? ' on' : ''}" data-act="in_k" data-v="${k}">${l}</button>`).join('')}</div>
-      <button class="btn" style="flex:none" data-act="in_pdf">Report PDF</button><button class="btn go" style="flex:none" data-act="in_send">💬 Send to owner</button></div>
+  return `<div class="chips" style="margin-bottom:10px">${[['week', 'Last 7 days'], ['lastweek', 'Week before'], ['month', 'This month']].map(([k, l]) => `<button class="chip${kind === k ? ' on' : ''}" data-act="in_k" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:12px"><button class="btn" data-act="in_pdf">📄 Report PDF</button><button class="btn go" data-act="in_send">💬 Send to owner</button></div>
     <p class="mut small" style="margin-top:0">${p.label}: ${fmtD(p.cur[0])} – ${fmtD(p.cur[p.cur.length - 1])}, compared with ${p.plabel}.</p>
     <div class="cards3" style="margin-bottom:14px">${tile('Sales', a.sales, b.sales)}${tile('Bills', a.bills, b.bills, v => String(v))}${tile('Average bill', a.avg, b.avg)}${tile('Expenses', a.exp, b.exp, usd, -1)}
       ${a.foodPct != null ? `<div class="card"><small class="mut">Food cost (items with recipes)</small><div class="big num" style="color:${a.foodPct > 40 ? 'var(--flame-d)' : 'var(--pay-d)'}">${a.foodPct.toFixed(0)}%</div><span class="mut small">aim for 30–35%</span></div>` : ''}
