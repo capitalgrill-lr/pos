@@ -44,11 +44,11 @@ function draw() {
   const cash = m.method === 'Cash', needRef = ['Orange Money', 'MTN MoMo', 'Bank transfer'].includes(m.method);
   const quick = cash ? [due, ...(cur === 'LRD' ? [500, 1000, 2000, 5000, 10000] : [5, 10, 20, 50, 100])].filter((v, i, a) => i === 0 || (v > due && a.indexOf(v) === i)).slice(0, 5) : [due];
   openModal(`${mhead('Payment · ' + esc(s.o.table_label || s.o.number))}
-    <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong></div>
+    <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong>${P.list.length && !s.done ? `<small style="display:block;opacity:.8">= ${cur === 'LRD' ? usd(s.rem) : lrd(s.rem * s.t.rate)}</small>` : ''}</div>
       <div style="text-align:right"><small>Bill total</small><b class="num">${usd(s.t.usd)}</b><br><span class="num small" style="opacity:.8">${lrd(s.t.lrd)} · L$${s.t.rate}/$1</span></div></div>
     ${P.chg ? "" : custBox(s)}
     ${P.chg || s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
-    ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? 'Change given' : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
+    ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? (p.ref === 'Sent back' ? 'Sent back by ' + esc(p.method) : 'Change given') : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
     <div class="methods">${METHODS.map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
@@ -56,7 +56,9 @@ function draw() {
     ${m.method === 'Account' ? `<div class="info">The customer pays later. It is added to their account (Money → Customer accounts).</div>` : ''}
     ${m.method === 'MTN MoMo' ? `<div class="info">Merchant number <b>${esc(st.momo)}</b> · guest dials <b>*156*3#</b> or scans the MoMoPay QR.</div>` : ''}
     <label class="f">${cash ? 'Cash received' : 'Amount received'} (${cur === 'LRD' ? 'L$' : 'US$'})<input id="py-amt" type="number" inputmode="decimal" min="0" step="${cur === 'LRD' ? 1 : 0.01}" autofocus data-enter="py_add"></label>
-    <div class="chips" style="margin:-4px 0 12px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? 'Exact ' : ''}${money(v, cur)}</button>`).join('')}</div>
+    <div class="chips" style="margin:-4px 0 8px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? (P.list.length ? 'All the rest ' : 'Exact ') : ''}${money(v, cur)}</button>`).join('')}</div>
+    <div class="split"><span>➗ Split:</span>${[[2, 'Half'], [3, '⅓'], [4, '¼']].map(([n, l]) => `<button class="chip" data-act="py_part" data-v="${n}">${l} · ${money(cur === 'LRD' ? Math.ceil(due / n) : Math.ceil(due / n * 100) / 100, cur)}</button>`).join('')}</div>
+    <p class="mut small" style="margin:0 0 10px">${P.list.length ? 'Choose how they pay the rest: another method or currency.' : 'Paying with two methods or currencies? Type the first part (or tap Half), tap Take, then choose the next method for the rest.'}</p>
     ${needRef ? '<label class="f">Transaction ID (from the payment SMS)<input id="py-ref" autocomplete="off" data-enter="py_add"></label>' : m.method === 'Card' ? '<label class="f">Card slip number (optional)<input id="py-ref" autocomplete="off"></label>' : ''}
     <p id="py-msg" style="color:var(--warn);font-weight:700;min-height:20px;margin:0 0 6px"></p>
     <button class="btn go block lg" data-act="py_add">Take ${m.label}</button>`}`, { wide: false });
@@ -64,6 +66,7 @@ function draw() {
 acts.py_m = el => { P.m = el.dataset.v; draw(); };
 acts.py_cur = el => { P.cur = el.dataset.v; draw(); };
 acts.py_q = el => { $('#py-amt').value = el.dataset.v; acts.py_add(); };
+acts.py_part = el => { const s = state(), cur = curOf(), due = dueIn(s, cur), n = Number(el.dataset.v); $('#py-amt').value = cur === 'LRD' ? Math.ceil(due / n) : Math.ceil(due / n * 100) / 100; $('#py-amt').focus(); };
 acts.py_rm = el => {
   const i = Number(el.dataset.i), p = P.list[i];
   if (p.tendered != null || p.amount < 0) P.list = P.list.filter(x => x.tendered == null && !(x.amount < 0));   // the cash and its change go together
@@ -85,10 +88,9 @@ acts.py_add = () => {
     if (a > due + 1e-9) return msg('That is more than the bill.');
   }
   if (a > due + 1e-9) {
-    if (m.method !== 'Cash') return msg('That is more than the bill. Check the amount.');
-    // Cash with change: ask which currency the change is given in.
+    // Paid more than the bill (cash, or a mobile money / card / bank payment): ask how the extra is handled.
     const chgUsd = (cur === 'LRD' ? a / s.t.rate : a) - s.rem;
-    P.chg = { cur, a, chgUsd, mode: cur === 'LRD' ? 'LRD' : 'USD', usdPart: Math.floor(chgUsd) };
+    P.chg = { cur, a, chgUsd, method: m.method, label: m.label, ref, mode: cur === 'LRD' ? 'LRD' : 'USD', usdPart: Math.floor(chgUsd) };
     return draw();
   }
   P.list.push({ method: m.method, currency: cur, amount: a, ref });
@@ -104,22 +106,33 @@ function changeParts() {
   return { u, l: Math.round((c.chgUsd - u) * r) };
 }
 function changeBox(s) {
-  const c = P.chg, p = changeParts(), r = s.t.rate;
-  return `<div class="info" style="font-size:15px">Customer gave <b>${money(c.a, c.cur)}</b> · still to pay ${c.cur === 'LRD' ? lrd(s.rem * r) : usd(s.rem)}<br>Change: <b>${usd(c.chgUsd)}</b> = <b>${lrd(c.chgUsd * r)}</b></div>
-    <p style="font-weight:800;margin:12px 0 8px">Which money are you giving as change?</p>
-    <div class="methods">${[['USD', 'All in US$'], ['LRD', 'All in L$'], ['BOTH', 'Some of each']].map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-act="py_chm" data-v="${k}">${l}</button>`).join('')}</div>
+  const c = P.chg, p = changeParts(), r = s.t.rate, cash = c.method === 'Cash';
+  const modes = [['USD', 'Cash US$'], ['LRD', 'Cash L$'], ['BOTH', 'Cash, some of each'], ...(cash ? [] : [['SAME', 'Send back by ' + c.label]]), ['TIP', 'Keep as tip']];
+  const give = c.mode === 'TIP' ? 'Nothing · ' + usd(c.chgUsd) + ' tip' : c.mode === 'SAME' ? money(c.cur === 'LRD' ? Math.round(c.chgUsd * r) : r2(c.chgUsd), c.cur) + ' by ' + c.label : [p.u ? usd(p.u) : '', p.l ? lrd(p.l) : ''].filter(Boolean).join(' + ') || '—';
+  return `<div class="info" style="font-size:15px">Customer paid <b>${money(c.a, c.cur)}</b>${cash ? '' : ' by <b>' + esc(c.label) + '</b>'} · still to pay ${c.cur === 'LRD' ? lrd(s.rem * r) : usd(s.rem)}<br>Extra: <b>${usd(c.chgUsd)}</b> = <b>${lrd(c.chgUsd * r)}</b></div>
+    <p style="font-weight:800;margin:12px 0 8px">How is the extra given back?</p>
+    <div class="methods">${modes.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-act="py_chm" data-v="${k}">${l}</button>`).join('')}</div>
     ${c.mode === 'BOTH' ? `<label class="f">US$ part of the change<input id="py-cu" type="number" inputmode="decimal" min="0" step="1" value="${c.usdPart}" data-in="py_cu"></label>` : ''}
-    <div class="due" style="background:var(--pay)"><div><small>Give the customer</small><strong class="num" id="py-give">${[p.u ? usd(p.u) : '', p.l ? lrd(p.l) : ''].filter(Boolean).join(' + ') || '—'}</strong></div></div>
-    <div class="row"><button class="btn" data-act="py_chback">Back</button><button class="btn go lg" data-act="py_chok">Change given ✓</button></div>`;
+    ${c.mode === 'SAME' ? `<div class="info">Send ${money(c.cur === 'LRD' ? Math.round(c.chgUsd * r) : r2(c.chgUsd), c.cur)} back to the customer's ${esc(c.label)} from the business line, then tap the button.</div>` : ''}
+    <div class="due" style="background:var(--pay)"><div><small>${c.mode === 'TIP' ? 'Tip' : 'Give the customer'}</small><strong class="num" id="py-give">${give}</strong></div></div>
+    <div class="row"><button class="btn" data-act="py_chback">Back</button><button class="btn go lg" data-act="py_chok">${c.mode === 'TIP' ? 'Keep as tip ✓' : c.mode === 'SAME' ? 'Sent back ✓' : 'Change given ✓'}</button></div>`;
 }
 acts.py_chm = el => { P.chg.mode = el.dataset.v; draw(); };
 inputs.py_cu = el => { P.chg.usdPart = Number(el.value) || 0; const p = changeParts(), g = $('#py-give'); if (g) g.textContent = [p.u ? usd(p.u) : '', p.l ? lrd(p.l) : ''].filter(Boolean).join(' + ') || '—'; };
 acts.py_chback = () => { P.chg = null; draw(); };
 acts.py_chok = () => {
-  const c = P.chg, p = changeParts();
-  P.list.push({ method: 'Cash', currency: c.cur, amount: c.a, tendered: c.a, ref: '' });
-  if (p.u) P.list.push({ method: 'Cash', currency: 'USD', amount: -p.u, ref: 'Change given', change: p.u });
-  if (p.l) P.list.push({ method: 'Cash', currency: 'LRD', amount: -p.l, ref: 'Change given', change: p.l });
+  const c = P.chg, p = changeParts(), r = state().t.rate;
+  if (c.mode === 'TIP') {
+    P.list.push({ method: c.method, currency: c.cur, amount: c.a, tendered: c.a, ref: [c.ref, 'includes tip ' + usd(c.chgUsd)].filter(Boolean).join(' · ') });
+  } else if (c.mode === 'SAME') {
+    const back = c.cur === 'LRD' ? Math.round(c.chgUsd * r) : r2(c.chgUsd);
+    P.list.push({ method: c.method, currency: c.cur, amount: c.a, tendered: c.a, ref: c.ref });
+    P.list.push({ method: c.method, currency: c.cur, amount: -back, ref: 'Sent back', change: back });
+  } else {
+    P.list.push({ method: c.method, currency: c.cur, amount: c.a, tendered: c.a, ref: c.ref || '' });
+    if (p.u) P.list.push({ method: 'Cash', currency: 'USD', amount: -p.u, ref: 'Change given', change: p.u });
+    if (p.l) P.list.push({ method: 'Cash', currency: 'LRD', amount: -p.l, ref: 'Change given', change: p.l });
+  }
   P.chg = null;
   if (state().done) finish(); else draw();
 };
