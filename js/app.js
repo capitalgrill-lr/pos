@@ -3,7 +3,7 @@ import * as S from './store.js';
 import * as Y from './sync.js';
 import * as M from './model.js';
 import { $, esc, icon, toast } from './util.js';
-import { A, acts, wire, setRender, render, modalOpen, closeModal } from './ui.js';
+import { A, acts, wire, setRender, render, modalOpen, closeModal, patch } from './ui.js';
 import { needsSetup, vSetup } from './views/setup.js';
 import { vLogin, shownName } from './views/login.js';
 import { vTables } from './views/tables.js';
@@ -83,9 +83,11 @@ function draw() {
   const main = $('#main'), y = main ? main.scrollTop : 0, view = A.view;
   // keep what someone is typing (search boxes, notes)
   const f = document.activeElement, fid = f && f.id && $('#app').contains(f) ? f.id : null, sel = fid && f.selectionStart;
-  try { $('#app').innerHTML = screen(); }
+  try { const h = screen(); try { patch($('#app'), h); } catch (e) { console.error(e); $('#app').innerHTML = h; } }
   catch (e) { console.error(e); $('#app').innerHTML = `<div class="login"><h1>Something went wrong</h1><p class="sub">${esc(e.message)}</p><button class="btn pri" onclick="location.reload()">Reload</button></div>`; }
-  const m2 = $('#main'); if (m2 && view === lastView) m2.scrollTop = y; lastView = view;
+  const m2 = $('#main'); if (m2) m2.scrollTop = view === lastView ? y : 0;
+  if (view !== lastView) { const nv = $('.nav'), on = $('.nav a.on'); if (nv && on && nv.scrollWidth > nv.clientWidth + 2) { const R = nv.getBoundingClientRect(), r = on.getBoundingClientRect(); if (r.left < R.left || r.right > R.right) nv.scrollLeft += r.left - R.left - (R.width - r.width) / 2; } }
+  lastView = view;
   if (fid) { const n = document.getElementById(fid); if (n) { n.focus(); try { n.setSelectionRange(sel, sel); } catch (e) {} } }
 }
 let lastView = '';

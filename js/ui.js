@@ -12,7 +12,11 @@ export const render = () => renderFn();
 let modalOnClose = null;
 export function openModal(html, { wide = false, onClose = null } = {}) {
   modalOnClose = onClose;
-  $('#modal').innerHTML = `<div class="ov" data-act="ovclose"><div class="box${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
+  const full = `<div class="ov" data-act="ovclose"><div class="box${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
+  const h2 = $('#modal .mh h2'), m = /<h2>([\s\S]*?)<\/h2>/.exec(html);
+  // Same window redrawn (e.g. the payment screen after each tap): update in place so it doesn't flash.
+  if (h2 && m && h2.innerHTML === m[1]) { try { patch($('#modal'), full); return; } catch (e) {} }
+  $('#modal').innerHTML = full;
   const f = $('#modal [autofocus]'); if (f) setTimeout(() => f.focus(), 30);
 }
 export function closeModal() {
@@ -80,4 +84,29 @@ export function wire() {
       ev.preventDefault(); const f = acts[el.dataset.enter]; if (f) f(el, ev);
     });
   }
+}
+
+// Update the page in place instead of rebuilding it, so pictures don't flash,
+// the screen doesn't jump and scroll positions stay where they are.
+export function patch(root, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  kids(root, t.content);
+}
+function kids(a, b) {
+  const nb = [...b.childNodes], na = [...a.childNodes];
+  nb.forEach((n, i) => { const o = na[i]; if (!o) a.appendChild(n); else same(o, n); });
+  for (let i = nb.length; i < na.length; i++) na[i].remove();
+}
+function same(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && (a.id || '') !== (b.id || ''))) { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  const tag = a.nodeName;
+  if (tag === 'TEXTAREA') { if (a.value !== b.value) a.value = b.value; return; }
+  kids(a, b);
+  if (tag === 'INPUT') {
+    if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.checked;
+    else if (a.type !== 'file' && a.value !== b.value) a.value = b.value;
+  } else if (tag === 'SELECT') { if (a.value !== b.value) a.value = b.value; }
 }
