@@ -74,6 +74,7 @@ export function summary(D) {
 const bars = (rows, fmt) => { const max = Math.max(1, ...rows.map(r => r[1])); return `<div class="bars">${rows.map(([k, v]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bt"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><b class="num">${fmt(v)}</b></div>`).join('')}</div>`; };
 
 export function vDash() {
+  if ((tab === 'insights' || tab === 'activity') && !M.ownerOK(A.user)) tab = 'overview';
   if (tab === 'insights') return `<div class="page-h"><div><h1>Dashboard</h1><span class="mut small">${esc(M.bizName())} · insights & trends</span></div></div>${tabChips()}${vInsights()}`;
   const D = days(), s = summary(D), r = M.rate();
   const open = S.all('orders', o => o.status === 'open'), openU = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
@@ -156,7 +157,7 @@ function overview(D, s, x) {
   <div class="tiles">
     <div class="tile"><small>Money in</small><b class="num">${usd(inUsd)}</b><span>${usd(s.inU)} + ${lrd(s.inL)}</span></div>
     <div class="tile"><small>Money out</small><b class="num">${usd(outUsd)}</b><span>expenses</span></div>
-    <div class="tile ${net >= 0 ? 'good' : 'bad'}"><small>Left after expenses</small><b class="num">${usd(net)}</b><span>${lrd(net * r)}</span></div>
+    ${M.ownerOK(A.user) ? `<div class="tile ${net >= 0 ? 'good' : 'bad'}"><small>Left after expenses</small><b class="num">${usd(net)}</b><span>${lrd(net * r)}</span></div>` : `<div class="tile"><small>Open bills</small><b class="num">${usd(x.openU)}</b><span>${x.open.length} on the floor</span></div>`}
     <div class="tile"><small>Owed to us</small><b class="num">${usd(x.owed)}</b><span>invoices</span></div>
   </div>
   <div style="margin-top:12px">${checklistCard()}</div>
@@ -191,12 +192,12 @@ function activityTab(s) {
   const L = s.log.filter(l => !who || l.staff_name === who).slice(0, 300);
   return `<select data-in="db_who" style="margin-bottom:12px;max-width:320px"><option value="">Everyone</option>${names.map(n => `<option ${who === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
     <div class="card"><table><tbody>${L.map(l => `<tr><td class="mut small" style="white-space:nowrap">${tm(l.at)}</td><td><b>${esc(l.staff_name || '')}</b> ${esc(l.action)}${l.detail ? `<br><span class="mut small">${esc(l.detail)}</span>` : ''}</td></tr>`).join('') || '<tr><td class="mut">Nothing recorded yet.</td></tr>'}</tbody></table></div>
-    <p class="mut small">Everything staff do is recorded here and cannot be changed or deleted.</p>`;
+    <p class="mut small">Only the owner sees this. Every cancelled item, cancelled bill, discount, refund, invoice, rate change and approval is recorded here, with who did it and who approved it. Nobody can change or delete it.</p>`;
 }
 
 acts.db_dayrep = el => sendReport([el.dataset.v]);
 acts.db_p = el => { period = el.dataset.v; render(); };
-const tabChips = () => `<div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['insights', 'Insights & trends'], ['staff', 'Staff & attendance'], ['activity', 'Activity']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="db_t" data-v="${k}">${l}</button>`).join('')}</div>`;
+const tabChips = () => `<div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['insights', '🔒 Insights & profit'], ['staff', 'Staff & attendance'], ['activity', '🔒 Owner\'s watch']].filter(([k]) => M.ownerOK(A.user) || !['insights', 'activity'].includes(k)).map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="db_t" data-v="${k}">${l}</button>`).join('')}</div>`;
 acts.db_t = el => { tab = el.dataset.v; render(); };
 inputs.db_who = el => { who = el.value; render(); };
 

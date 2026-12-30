@@ -251,8 +251,32 @@ export function billToInvoice(order) {
     <p class="mut" style="margin-top:0">The customer takes the food now and pays later. The bill closes and an invoice is made.</p>
     <div class="grid2"><label class="f">Customer name<input id="bi-n" autofocus></label><label class="f">Company<input id="bi-o"></label>
     <label class="f">Phone<input id="bi-p" type="tel"></label><label class="f">Pay by<input id="bi-d" type="date" value="${addDays(todayIso(), 7)}"></label></div>
-    <button class="btn pri block lg" data-act="bi_go" data-id="${order.id}">Make invoice</button>`);
+    <button class="btn pri block lg" data-act="bi_go" data-id="${order.id}">Make a new invoice</button>
+    ${openInvoices().length ? `<div class="sep"></div><h3 style="margin:0 0 4px">Or add it to an invoice already in the system</h3>
+    <p class="mut small" style="margin:0 0 8px">For a customer or company who already has an invoice running. The items go onto that invoice and the bill closes.</p>
+    <input id="bi-q" type="search" placeholder="Search invoice number, name or phone" data-in="bi_q" data-id="${order.id}" autocomplete="off" style="margin-bottom:8px">
+    <div class="list" id="bi-list">${invList(order.id, '')}</div>` : ''}`);
 }
+const openInvoices = () => S.all('documents', d => d.type === 'invoice' && !['Cancelled', 'Paid'].includes(d.status) && !(docTotals(d).total > 0 && docTotals(d).balance <= 0))
+  .sort((a, b) => String(b.doc_date || '').localeCompare(String(a.doc_date || '')));
+function invList(oid, q) {
+  q = q.trim().toLowerCase();
+  const L = openInvoices().filter(d => !q || [d.number, d.customer.name, d.customer.org, d.customer.phone, d.event && d.event.name].join(' ').toLowerCase().includes(q)).slice(0, 12);
+  return L.map(d => { const t = docTotals(d); return `<button class="li" data-act="bi_link" data-id="${oid}" data-doc="${d.id}"><div class="grow"><b>${esc(d.number)}</b> · ${esc(d.customer.name || d.customer.org || '—')}<br><span class="mut small">${esc(d.doc_date || '')}${d.customer.phone ? ' · ' + esc(d.customer.phone) : ''} · balance ${fmt(t.balance, d.currency)}</span></div><span class="mut">Add ›</span></button>`; }).join('') || '<p class="mut small">No open invoice matches.</p>';
+}
+inputs.bi_q = el => { $('#bi-list').innerHTML = invList(el.dataset.id, el.value); };
+acts.bi_link = async el => {
+  const o = S.get('orders', el.dataset.id), d = S.get('documents', el.dataset.doc); if (!o || !d) return;
+  const ok = await approve(`Add bill ${o.number} (${usd(o.total_usd)}) to invoice ${d.number} for ${d.customer.name || d.customer.org}`); if (!ok) return;
+  const r = o.rate || M.rate(), off = 1 - (Number(o.discount_pct) || 0) / 100, lines = M.orderLines(o.id).filter(l => !l.void);
+  const conv = l => { const usdP = (l.currency === 'LRD' ? l.price / r : Number(l.price)) * off; return d.currency === 'LRD' ? Math.round(usdP * r) : r2(usdP); };
+  d.lines = [...(d.lines || []), ...lines.map(l => ({ desc: `${l.name} (bill ${o.number}${o.table_label ? ', ' + o.table_label : ''})`, qty: Number(l.qty), price: conv(l) }))];
+  d.notes = [d.notes, 'Added bill ' + o.number + ' on ' + todayIso()].filter(Boolean).join('\n');
+  S.save('documents', d);
+  o.status = 'invoiced'; o.closed_at = nowIso(); o.note = [o.note, 'On invoice ' + d.number].filter(Boolean).join(' · '); if (d.customer_id) o.customer_id = d.customer_id; S.save('orders', o);
+  M.log('Added a bill to an invoice', `${o.number} (${usd(o.total_usd)}) → ${d.number} · ${d.customer.name || d.customer.org || ''} · approved by ${ok.by}`);
+  A.view = 'docs'; A.orderId = null; tab = 'invoice'; closeModal(); render(); view(d.id); toast('Bill added to ' + d.number);
+};
 acts.bi_go = async el => {
   const o = S.get('orders', el.dataset.id), name = $('#bi-n').value.trim(), org = $('#bi-o').value.trim(), phone = $('#bi-p').value.trim(), due = $('#bi-d').value;
   if (!name && !org) return toast('Enter the customer name');
@@ -263,7 +287,7 @@ acts.bi_go = async el => {
     lines: lines.map(l => ({ desc: l.name, qty: Number(l.qty), price: l.currency === 'LRD' ? r2(l.price / r) : Number(l.price) })),
     discount_pct: o.discount_pct, service_pct: o.service_pct, tax_pct: o.tax_pct, status: 'Unpaid', from_number: o.number, from_order_id: o.id, notes: 'From bill ' + o.number + (o.table_label ? ' (' + o.table_label + ')' : '') });
   { const cu = findOrCreate(d.customer); if (cu) { d.customer_id = cu.id; S.save('documents', d); o.customer_id = cu.id; } }
-  o.status = 'invoiced'; o.closed_at = nowIso(); S.save('orders', o);
+  o.status = 'invoiced'; o.closed_at = nowIso(); o.note = [o.note, 'On invoice ' + d.number].filter(Boolean).join(' · '); S.save('orders', o);
   M.log('Moved a bill to an invoice', `${o.number} → ${d.number} · ${name || org} · approved by ${ok.by}`);
   A.view = 'docs'; A.orderId = null; tab = 'invoice'; closeModal(); render(); view(d.id);
 };

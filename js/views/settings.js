@@ -64,8 +64,9 @@ acts.st_bailey = async () => {
 function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
+    ${M.hasOwner() ? '' : `<div class="info" style="margin-bottom:12px">👑 <b>No owner is set yet.</b> Tap the owner's name, set <b>Role</b> to <b>Owner</b> and save. The owner then gets owner-only things: profit and insights, Owner's watch (every cancel, discount and approval), payroll and pay rates, backups, and deciding who is a manager.</div>`}
     <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${s.unit === 'Bailey Caters' ? ' <span class="tag gold">Bailey Caters</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
-    <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
+    <p class="mut small" style="margin-top:14px"><b>Owner:</b> everything, plus profit, Owner's watch, payroll, backups and managing managers. <b>Manager:</b> runs the day: approves cancels and discounts, menu, tables, stock, reports. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
 }
 let newPhoto;
 acts.sf_edit = el => {
@@ -73,7 +74,9 @@ acts.sf_edit = el => {
   newPhoto = undefined;
   const presetUnit = el.dataset.unit || (s ? s.unit || 'Capital Grill' : 'Capital Grill'), presetRole = el.dataset.role || (s ? s.role : 'server');
   // cashiers (on the Bailey Caters page) can only add event staff
-  const roles = Object.entries(M.ROLES).filter(([k]) => (k !== 'owner' || meOwner || (s && s.role === 'owner')) && (M.isMgr(A.user) || M.isEventRole(k)));
+  const own = M.ownerOK(A.user);
+  if (s && M.isMgr(s) && M.hasOwner() && !meOwner && s.id !== A.user.id) return toast('Only the owner can change ' + (s.role === 'owner' ? 'the owner' : 'a manager'));
+  const roles = Object.entries(M.ROLES).filter(([k]) => (k !== 'owner' || own || (s && s.role === 'owner')) && (k !== 'manager' || own || (s && s.role === 'manager')) && (M.isMgr(A.user) || M.isEventRole(k)));
   openModal(`${mhead(s ? 'Edit ' + esc(s.name) + (s.staff_no ? ' · ' + esc(s.staff_no) : '') : 'Add staff')}
     <div class="row" style="align-items:center;margin-bottom:12px"><div id="sf-ph" style="flex:none;width:72px;height:90px;border-radius:10px;background:var(--line) center/cover;${s && s.photo ? `background-image:url(${s.photo})` : ''}"></div>
       <div><label class="btn sm" style="display:inline-flex">${s && s.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" capture="user" data-in="sf_photo" style="display:none"></label>
@@ -83,7 +86,7 @@ acts.sf_edit = el => {
     <label class="f">Works for<select id="sf-unit">${M.UNITS.map(u => `<option ${presetUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
     <label class="f">${s ? (s.pin_hash ? 'New PIN (leave empty to keep)' : 'PIN (only if they will use the tills)') : 'PIN (4 to 6 numbers · not needed for event staff)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
     <label class="f">Skills / jobs they can do<input id="sf-skills" value="${esc(s ? s.skills || '' : '')}" placeholder="Waiter, cook, usher, decorator…"></label>
-    <div class="row"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
+    <div class="row" style="${own ? '' : 'display:none'}"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
       <label class="f" style="margin:0">Per<select id="sf-per">${['event', 'day', 'hour', 'month'].map(u => `<option ${(s ? s.pay_unit : (M.isEventRole(presetRole) ? 'event' : 'month')) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
     <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
     <label class="f">Phone<input id="sf-phone" type="tel" value="${esc(s ? s.phone || '' : '')}"></label>
@@ -103,7 +106,8 @@ acts.sf_save = async el => {
   const needPin = !s && !M.isEventRole(role) || (s && !s.pin_hash && !M.isEventRole(role));
   if ((needPin || pin) && !/^\d{4,6}$/.test(pin)) return toast('The PIN must be 4 to 6 numbers' + (needPin ? ' (this role signs in to the tills)' : ''));
   if (role === 'event' && pin) return toast('Event staff do not sign in. Leave the PIN empty, or make them Event supervisor.');
-  if (s && s.role === 'owner' && A.user.role !== 'owner') return toast('Only the owner can change the owner');
+  if (s && s.role === 'owner' && A.user.role !== 'owner' && M.hasOwner()) return toast('Only the owner can change the owner');
+  if (['owner', 'manager'].includes(role) && !M.ownerOK(A.user) && !(s && s.role === role)) return toast('Only the owner can make someone ' + M.ROLES[role]);
   const mgrs = S.all('staff', x => M.isMgr(x) && x.active !== false && (!s || x.id !== s.id));
   if (s && M.isMgr(s) && (!['owner', 'manager'].includes(role) || !active) && !mgrs.length) return toast('Keep at least one owner or manager');
   if (pin) for (const x of S.all('staff')) if ((!s || x.id !== s.id) && await M.checkPin(x, pin)) return toast('Choose a different PIN');

@@ -44,6 +44,7 @@ const NAV = [
   ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
+const SHORT = { docs: 'Bailey', club: 'Rewards', customers: 'Clients', settings: 'Settings' };
 const allowed = (u, v) => v === 'order' ? floor(u) : (NAV.find(n => n[0] === v) || [, , , () => false])[3](u);
 
 function syncPill() {
@@ -64,7 +65,7 @@ function shell(body) {
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
     <button class="btn" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
     <button class="btn" data-act="sh_out" title="End your shift">Clock out</button></header>
-    <nav class="nav">${NAV.filter(n => n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${l}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
+    <nav class="nav">${NAV.filter(n => n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}" title="${l}">${icon(ic)}<span class="nl">${l}</span><span class="ns">${SHORT[v] || l}</span>${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
     <main class="main" id="main">${body}</main></div>`;
 }
 

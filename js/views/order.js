@@ -2,7 +2,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago } from '../util.js';
-import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask, patch } from '../ui.js';
 import { openPay, showReceipt, phoneFor } from './pay.js';
 import { printText, receiptPdf } from '../print.js';
 import { sendMenu } from '../send.js';
@@ -55,7 +55,7 @@ function ticketHtml() {
       return `<div class="ln${l.void ? ' void' : ''}"><div><div class="nm">${esc(l.name)}</div>
         <div class="sub">${money(l.price, l.currency)} each${sent && !l.void ? ` · <span class="tag green">${sent >= l.qty ? 'sent' : sent + ' sent'}</span>` : ''}${l.void ? ' · <span class="tag red">voided</span>' : ''}${l.note ? ' · ' + esc(l.note) : ''}</div></div>
         <div style="text-align:right"><b class="num">${money(M.lineTotal(l), l.currency)}</b></div>
-        ${l.void ? '' : `<div class="ctl"><button data-act="ln_dec" data-id="${l.id}" aria-label="One less">−</button><span>${l.qty}</span><button data-act="ln_inc" data-id="${l.id}" aria-label="One more">+</button><button data-act="ln_note" data-id="${l.id}" style="width:auto;padding:0 10px;font-size:13px">Note</button></div>`}
+        ${l.void ? '' : `<div class="ctl"><button data-act="ln_dec" data-id="${l.id}" aria-label="One less">−</button><button class="qn" data-act="ln_qty" data-id="${l.id}" aria-label="Type how many" title="Tap to type how many">${l.qty}</button><button data-act="ln_inc" data-id="${l.id}" aria-label="One more">+</button><button class="tx" data-act="ln_note" data-id="${l.id}">Note</button><button class="tx rm" data-act="ln_rm" data-id="${l.id}" aria-label="Remove ${esc(l.name)}">✕ Remove</button></div>`}
       </div>`;
     }).join('') : '<p class="empty">Tap items on the menu to add them.</p>'}</div>
     <div class="tf">${t ? `<div class="tot"><span>Subtotal</span><span class="num">${usd(t.sub)}</span></div>
@@ -76,7 +76,7 @@ export function vOrder() {
   return `<div class="ord"><section class="menu">
     <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-act="od_back" style="flex:none">← Tables</button>
       <div class="chips" style="flex:1">${M.AREAS.map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
-    <input class="search" type="search" placeholder="Search the menu" value="${esc(A.q)}" data-in="od_q" autocomplete="off">
+    <div class="srow"><input class="search" type="search" placeholder="Search the menu" value="${esc(A.q)}" data-in="od_q" autocomplete="off"><label class="nadd" title="Type how many, then tap the item">×<input id="od-n" type="number" inputmode="numeric" min="1" placeholder="1" value="${A.nAdd > 1 ? A.nAdd : ''}" data-in="od_n" aria-label="How many to add"></label></div>
     ${A.q ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
     <div class="items" id="od-items">${itemsGrid()}</div></section>
     <aside class="ticket${A.sheet ? ' open' : ''}" id="od-ticket">${ticketHtml()}</aside></div>
@@ -85,7 +85,7 @@ export function vOrder() {
 function refresh() {
   const g = $('#od-items'), tk = $('#od-ticket');
   if (!g || !tk) return render();
-  g.innerHTML = itemsGrid(); tk.innerHTML = ticketHtml(); tk.classList.toggle('open', A.sheet);
+  patch(g, itemsGrid()); patch(tk, ticketHtml()); tk.classList.toggle('open', A.sheet);
   const mb = $('.mbar'); if (mb) { const o = order(); const ls = o ? M.orderLines(o.id) : []; const t = o ? M.totals(o, ls) : null; const n = ls.filter(l => !l.void).reduce((a, l) => a + Number(l.qty), 0); mb.firstElementChild.textContent = `${n} item${n === 1 ? '' : 's'} · ${t ? (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : '$0.00'}`; }
 }
 export const refreshOrder = refresh;
@@ -94,31 +94,57 @@ acts.od_back = () => { A.view = 'tables'; A.orderId = null; draft = null; render
 acts.od_area = el => { A.area = el.dataset.v; A.cat = ''; A.q = ''; render(); };
 acts.od_cat = el => { A.cat = el.dataset.v; render(); };
 acts.od_sheet = () => { A.sheet = !A.sheet; refresh(); };
-inputs.od_q = el => { A.q = el.value; $('#od-items').innerHTML = itemsGrid(); };
+inputs.od_q = el => { A.q = el.value; patch($('#od-items'), itemsGrid()); };
+inputs.od_n = el => { A.nAdd = Math.max(0, Math.floor(Number(el.value) || 0)); };
 
 acts.it_add = el => {
   const m = S.get('menu_items', el.dataset.id); if (!m) return;
   const o = ensureOrder();
-  const price = M.priceNow(m);
+  const price = M.priceNow(m), n = A.nAdd > 1 ? A.nAdd : 1; A.nAdd = 0; const nb = $('#od-n'); if (nb) nb.value = '';
   const ex = M.orderLines(o.id).find(l => l.item_id === m.id && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
-  if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: m.name, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
-  M.refreshTotals(o); refresh();
+  if (ex) { ex.qty = Number(ex.qty) + n; S.save('order_items', ex); }
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: m.name, qty: n, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  M.refreshTotals(o); refresh(); if (n > 1) toast(n + ' × ' + m.name + ' added');
 };
 acts.ln_inc = el => { const l = S.get('order_items', el.dataset.id); if (!l) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
-acts.ln_dec = async el => {
-  const l = S.get('order_items', el.dataset.id); if (!l) return;
-  const sent = Number(l.sent_qty || 0);
-  if (Number(l.qty) - 1 < sent) {
-    const ok = await approve(`Remove ${l.name} that was already sent to the ${stationOf(l)}`, true); if (!ok) return;
-    if (Number(l.qty) <= 1) { l.void = true; } else { l.qty = Number(l.qty) - 1; l.sent_qty = Math.min(sent, l.qty); }
+// Change how many of a line are on the bill. Taking off something already sent to the
+// kitchen or bar needs a reason (and a manager PIN for staff); the kitchen gets a CANCEL ticket.
+async function setQty(l, n) {
+  n = Math.max(0, Math.floor(n)); const q = Number(l.qty), sent = Number(l.sent_qty || 0), o = order();
+  if (n === q) return;
+  if (n > q) { l.qty = n; S.save('order_items', l); }
+  else if (n < sent) {
+    const off = sent - n;
+    const ok = await approve(`${n ? 'Take ' + off + ' × ' : 'Remove '}${l.name}${n ? '' : ' (' + q + ')'} that was already sent to the ${stationOf(l)}`, true); if (!ok) return;
+    if (n === 0) l.void = true; else { l.qty = n; l.sent_qty = n; }
     S.save('order_items', l);
-    if (l.station !== 'none') { const o = order(); S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: stationOf(l), table_label: o.table_label, server_name: A.user.name,
-      items: [{ name: l.name, qty: 1, note: '' }], note: 'CANCEL: do not make this · ' + ok.reason, cancel: true, status: 'new', times: { new: nowIso() } }); }
-    M.log('Voided an item', `${l.name} on ${order().number} · ${ok.reason} · approved by ${ok.by}`);
-  } else if (Number(l.qty) <= 1) S.remove('order_items', l);
-  else { l.qty = Number(l.qty) - 1; S.save('order_items', l); }
+    if (l.station !== 'none') S.save('kitchen_tickets', { order_id: o.id, number: o.number, station: stationOf(l), table_label: o.table_label, server_name: A.user.name,
+      items: [{ name: l.name, qty: off, note: '' }], note: 'CANCEL: do not make this · ' + ok.reason, cancel: true, status: 'new', times: { new: nowIso() } });
+    M.log(n ? 'Reduced an item' : 'Cancelled an item', `${off} × ${l.name} on ${o.number} (${money(off * Number(l.price), l.currency)}) · ${ok.reason} · approved by ${ok.by}`);
+  } else if (n === 0) S.remove('order_items', l);
+  else { l.qty = n; S.save('order_items', l); }
   M.refreshTotals(order()); refresh();
+}
+acts.ln_dec = el => { const l = S.get('order_items', el.dataset.id); if (l) setQty(l, Number(l.qty) - 1); };
+acts.ln_rm = async el => {
+  const l = S.get('order_items', el.dataset.id); if (!l) return;
+  if (!Number(l.sent_qty) && !(await ask('Remove ' + l.name + '?', `Take all ${l.qty} off this bill.`, 'Remove', true))) return;
+  setQty(l, 0);
+};
+acts.ln_qty = el => {
+  const l = S.get('order_items', el.dataset.id); if (!l) return;
+  openModal(`${mhead('How many ' + esc(l.name) + '?')}
+    <label class="f">Quantity<input id="lq-n" type="number" inputmode="numeric" min="0" step="1" value="${l.qty}" autofocus data-enter="ln_qtyok" data-id="${l.id}"></label>
+    <div class="chips" style="flex-wrap:wrap;margin-bottom:12px">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 20].map(v => `<button class="chip" data-act="ln_qtyset" data-v="${v}" data-id="${l.id}">${v}</button>`).join('')}</div>
+    ${Number(l.sent_qty) ? `<p class="mut small" style="margin-top:0">${l.sent_qty} already sent to the ${stationOf(l)}. Going below that needs a reason.</p>` : ''}
+    <button class="btn pri block lg" data-act="ln_qtyok" data-id="${l.id}">Save</button>`);
+  setTimeout(() => { const i = $('#lq-n'); if (i) i.select(); }, 60);
+};
+acts.ln_qtyset = el => { $('#lq-n').value = el.dataset.v; acts.ln_qtyok(el); };
+acts.ln_qtyok = el => {
+  const l = S.get('order_items', el.dataset.id), v = Number($('#lq-n').value);
+  if (!l) return closeModal(); if (!(v >= 0) || v > 999) return toast('Type a number');
+  closeModal(); setQty(l, v);
 };
 acts.ln_note = el => {
   const l = S.get('order_items', el.dataset.id); if (!l) return;

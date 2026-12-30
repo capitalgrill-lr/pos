@@ -22,9 +22,10 @@ const payable = () => M.activeStaff().filter(s => s.pay_rate != null && Number(s
 
 let tab = 'payroll', period = thisMonth(), week = null;
 export function vTeam() {
+  const own = M.ownerOK(A.user); if (!own) tab = 'rota';
   return `<div class="page-h"><div><h1>Staff</h1><span class="mut small">Pay, advances and the weekly rota</span></div></div>
-    <div class="chips" style="margin-bottom:14px">${[['payroll', 'Payroll'], ['money', 'Advances & deductions'], ['rota', 'Rota']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="tm_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${tab === 'rota' ? vRota() : tab === 'money' ? vMoneyTab() : vPayroll()}`;
+    <div class="chips" style="margin-bottom:14px">${[['payroll', 'Payroll'], ['money', 'Advances & deductions'], ['rota', 'Rota']].filter(([k]) => own || k === 'rota').map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="tm_tab" data-v="${k}">${l}</button>`).join('')}</div>
+    ${own ? '' : '<p class="mut small">Pay, advances and deductions are seen by the owner only.</p>'}${tab === 'rota' ? vRota() : tab === 'money' ? vMoneyTab() : vPayroll()}`;
 }
 acts.tm_tab = el => { tab = el.dataset.v; render(); };
 

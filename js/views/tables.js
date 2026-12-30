@@ -23,7 +23,7 @@ export function vTables() {
     if (!o) return `<button class="tbl${bk ? ' rsv' : ''}" data-act="tb_open" data-id="${id}"><b>${esc(label)}</b><span class="meta">${bk ? 'Booked ' + tm(bk.at) + ' · ' + esc(bk.name) : esc(sub) + ' · free'}</span></button>`;
     const late = mins(o.opened_at) > 120;
     return `<button class="tbl busy${late ? ' late' : ''}" data-act="tb_order" data-id="${o.id}"><b>${esc(label)}</b>
-      <span><span class="amt num">${usd(o.total_usd)}</span><br><span class="meta">${esc(o.server_name || '—')} · ${ago(o.opened_at)}</span></span></button>`;
+      <span><span class="amt num">${usd(o.total_usd)}</span><br><span class="meta">${o.server_name ? esc(o.server_name.split(' ')[0]) + ' · ' : ''}${ago(o.opened_at)}</span></span></button>`;
   };
   const busyN = open.length, owed = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
   return `<div class="page-h"><div><h1>Tables</h1><span class="mut small">${busyN} open bill${busyN === 1 ? '' : 's'} · ${usd(owed)} on the floor</span></div>

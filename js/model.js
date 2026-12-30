@@ -21,6 +21,10 @@ export const BAILEY = { name: 'Bailey Caters', tagline: 'Great Food · Good Peop
 export const AREAS = ['Food', 'Drinks', 'Rooms'];
 export const PLACES = ['Restaurant', 'Bar', 'Lodge'];
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
+export const isOwner = s => !!s && s.role === 'owner';
+export const hasOwner = () => S.all('staff', x => x.role === 'owner' && x.active !== false).length > 0;
+// Owner-only things. Until an owner is set, managers keep them so nothing gets locked away.
+export const ownerOK = s => isOwner(s) || (isMgr(s) && !hasOwner());
 
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
 export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account';
