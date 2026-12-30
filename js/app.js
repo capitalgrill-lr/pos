@@ -3,6 +3,7 @@ import * as S from './store.js';
 import * as Y from './sync.js';
 import * as M from './model.js';
 import { $, esc, icon, toast } from './util.js';
+import { startFx } from './season.js';
 import { A, acts, wire, setRender, render, modalOpen, closeModal, patch } from './ui.js';
 import { needsSetup, vSetup } from './views/setup.js';
 import { vLogin, shownName } from './views/login.js';
@@ -89,6 +90,7 @@ function draw() {
   const m2 = $('#main'); if (m2) m2.scrollTop = view === lastView ? y : 0;
   if (view !== lastView) { const nv = $('.nav'), on = $('.nav a.on'); if (nv && on && nv.scrollWidth > nv.clientWidth + 2) { const R = nv.getBoundingClientRect(), r = on.getBoundingClientRect(); if (r.left < R.left || r.right > R.right) nv.scrollLeft += r.left - R.left - (R.width - r.width) / 2; } }
   lastView = view;
+  { const se = S.meta.account ? M.seasonNow() : null; document.body.dataset.season = se ? se.key : ''; if (se && !A.user) startFx(se.fx); }
   if (fid) { const n = document.getElementById(fid); if (n) { n.focus(); try { n.setSelectionRange(sel, sel); } catch (e) {} } }
 }
 let lastView = '';

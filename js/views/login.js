@@ -1,6 +1,7 @@
 // Staff choose their name and type their PIN. Logging in also clocks them in.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import { nyCountdown } from '../season.js';
 import * as Y from '../sync.js';
 import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
@@ -13,9 +14,9 @@ const initials = s => shownName(s).split(/\s+/).filter(Boolean).slice(0, 2).map(
 const HUES = [12, 28, 160, 200, 260, 330, 45, 100];
 const hue = id => HUES[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 const avatar = (s, big) => s.photo ? `<img class="av-img${big ? ' big' : ''}" src="${s.photo}" alt="">` : `<span class="av-ini${big ? ' big' : ''}" style="--h:${hue(s.id)}">${esc(initials(s))}</span>`;
-const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const greet = () => { const se = M.seasonNow(); if (se) return se.greet + ' ' + se.emoji; const h = new Date().getHours(); return (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ' 👋'; };
 const clock = () => { const d = new Date(); return { t: d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), d: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }; };
-setInterval(() => { const el = document.getElementById('lg-clock'); if (el) { const c = clock(); el.querySelector('b').textContent = c.t; el.querySelector('small').textContent = c.d; } }, 15000);
+setInterval(() => { const el = document.getElementById('lg-clock'); if (el) { const c = clock(); el.querySelector('b').textContent = c.t; el.querySelector('small').textContent = c.d; } const cd = document.getElementById('lg-cd'); if (cd) cd.textContent = nyCountdown(); }, 15000);
 
 function brandPanel() {
   const c = clock(), dev = (S.meta.device || {}).name || '';
@@ -24,6 +25,7 @@ function brandPanel() {
     <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
     <div class="lg-tag">Restaurant · Bar · Lodge</div>
     <div class="lg-clock" id="lg-clock"><b>${c.t}</b><small>${c.d}</small></div>
+    ${(() => { const se = M.seasonNow(); if (!se) return ''; const cd = se.key === 'newyear' ? nyCountdown() : ''; return `<div class="lg-season">${se.emoji} ${esc(se.greet)}${cd ? `<small id="lg-cd">${cd}</small>` : ''}</div>`; })()}
     <div class="lg-foot"><span class="lg-dev">${icon('settings')} ${esc(dev)}</span>
       <span class="lg-bc"><img src="img/bailey-hd.jpg" alt=""> Bailey Caters · catering & events</span></div>
   </aside>`;
@@ -32,7 +34,7 @@ function brandPanel() {
 export function vLogin() {
   const staff = M.loginStaff().sort((a, b) => (!!M.openShift(b.id) - !!M.openShift(a.id)) || shownName(a).localeCompare(shownName(b)));
   if (!pick) return `<div class="lg">${brandPanel()}<main class="lg-main"><div class="lg-card">
-    <p class="lg-hi">${greet()} 👋</p><h1>Who is working?</h1><p class="lg-sub">Tap your name, or scan your staff ID card.</p>
+    <p class="lg-hi">${greet()}</p><h1>Who is working?</h1><p class="lg-sub">Tap your name, or scan your staff ID card.</p>
     <div class="lg-scan">${icon('id')}<input id="lg-id" placeholder="Scan or type ID number, e.g. CG-0002" autocomplete="off" data-enter="lg_idgo">
       ${'BarcodeDetector' in window ? '<button class="lg-camb" data-act="lg_cam" title="Scan with camera" aria-label="Scan ID card with camera">📷</button>' : ''}<button class="lg-go" data-act="lg_idgo">Go</button></div>
     <div class="lg-grid">${staff.map(s => `<button class="lg-person" data-act="lg_pick" data-id="${s.id}">${avatar(s)}

@@ -129,5 +129,6 @@ document.addEventListener('click', e => {
 });
 load();
 </script>
+<script type="module">import { season } from './js/season.js'; const se = season('auto'); if (se) { const d = document.createElement('div'); d.className = 'fest'; d.textContent = se.emoji + ' ' + se.line; d.style.cssText = 'margin:10px auto 0;max-width:640px;padding:10px 14px;border-radius:14px;background:linear-gradient(90deg,#2a160f,#4a1d12);color:#f5d27a;font-weight:800;text-align:center;font-family:inherit'; const h = document.querySelector('header.hero'); if (h) h.after(d); }</script>
 </body>
 </html>

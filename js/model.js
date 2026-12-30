@@ -1,6 +1,7 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
 import * as S from './store.js';
 import { sha256, randomSalt, dayKey, nowIso, pad, stableId } from './util.js';
+import { season } from './season.js';
 
 export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar', event_lead: 'Event supervisor', event: 'Event staff' };
 export const UNITS = ['Capital Grill', 'Bailey Caters'];
@@ -48,6 +49,7 @@ export const DEFAULTS = {
   footer: 'Thank you! Come again.',
 };
 export const settings = () => ({ ...DEFAULTS, ...((S.meta.business || {}).settings || {}) });
+export const seasonNow = () => season(settings().season);
 export const bizName = () => (S.meta.business || {}).name || 'Capital Grill';
 
 // Today's exchange rate: the newest rate entered, or the business default.
@@ -158,6 +160,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   if (opts.bill) {
     o.push(line, 'Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#', 'Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
   }
+  { const se = seasonNow(); if (se) o.push(line, c(se.line)); }
   o.push(line, c(st.footer || ''));
   return o.join('\n');
 }

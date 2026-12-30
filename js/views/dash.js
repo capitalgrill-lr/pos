@@ -26,7 +26,7 @@ function bcCard(D) {
 }
 
 let period = 'today', tab = 'overview', who = '';
-const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month']];
+const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month'], ['year', 'This year']];
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 
 function days() {
@@ -34,7 +34,7 @@ function days() {
   if (period === 'today') return [t];
   if (period === 'yesterday') return [shift(t, -1)];
   if (period === 'week') return [...Array(7)].map((_, i) => shift(t, i - 6));
-  const out = []; for (let d = t.slice(0, 8) + '01'; d <= t; d = shift(d, 1)) out.push(d); return out;
+  const out = []; for (let d = period === 'year' ? t.slice(0, 5) + '01-01' : t.slice(0, 8) + '01'; d <= t; d = shift(d, 1)) out.push(d); return out;
 }
 
 // Minutes late for one attendance record (10 minutes grace).
@@ -68,7 +68,7 @@ export function summary(D) {
   const log = S.all('activity_log', l => inP(l.at)).sort((a, b) => b.at.localeCompare(a.at));
   return { paid, voided, sales, area, top, byStaff, bySrv, hours, perDay, money, methods, att, log,
     inU: sumK('inU'), inL: sumK('inL'), expU: sumK('expU'), expL: sumK('expL'),
-    voidItems: log.filter(l => l.action === 'Voided an item').length, discounts: log.filter(l => /discount/i.test(l.action)).length };
+    voidItems: log.filter(l => /^(Voided|Cancelled|Reduced) an item$/.test(l.action)).length, discounts: log.filter(l => /discount/i.test(l.action)).length };
 }
 
 const bars = (rows, fmt) => { const max = Math.max(1, ...rows.map(r => r[1])); return `<div class="bars">${rows.map(([k, v]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bt"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><b class="num">${fmt(v)}</b></div>`).join('')}</div>`; };
@@ -160,6 +160,7 @@ function overview(D, s, x) {
     ${M.ownerOK(A.user) ? `<div class="tile ${net >= 0 ? 'good' : 'bad'}"><small>Left after expenses</small><b class="num">${usd(net)}</b><span>${lrd(net * r)}</span></div>` : `<div class="tile"><small>Open bills</small><b class="num">${usd(x.openU)}</b><span>${x.open.length} on the floor</span></div>`}
     <div class="tile"><small>Owed to us</small><b class="num">${usd(x.owed)}</b><span>invoices</span></div>
   </div>
+  ${yearReview()}
   <div style="margin-top:12px">${checklistCard()}</div>
   <div class="cols2" style="margin-top:2px">
     <div class="card"><h2>How customers paid</h2>${payTot ? `<div class="stack">${pays.map(([k, v]) => `<i style="width:${(v / payTot * 100).toFixed(1)}%;background:${PAYCOL[k] || '#999'}"></i>`).join('')}</div>
@@ -289,4 +290,24 @@ export async function reportPdf(D) {
   K.signatures(P, ['Prepared by (cashier)', 'Checked by (manager)', 'Owner']);
   K.finish(P, M.bizName() + ' · business report · ' + period);
   await saveBlob(P.output('blob'), `Capital Grill report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
+}
+
+// "Year in review" for the owner, from 20 December to the end of January.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function yearReview() {
+  const now = new Date(), m = now.getMonth(), d = now.getDate();
+  if (!M.ownerOK(A.user) || !((m === 11 && d >= 20) || m === 0)) return '';
+  const y = String(m === 0 ? now.getFullYear() - 1 : now.getFullYear()), st = M.settings();
+  const paid = S.all('orders', o => o.status === 'paid' && o.closed_at && dayKey(o.closed_at, st.dayEnd).startsWith(y));
+  if (!paid.length) return '';
+  const total = paid.reduce((a, o) => a + Number(o.total_usd || 0), 0), byM = Array(12).fill(0), byD = {}, bySrv = {};
+  for (const o of paid) { const k = dayKey(o.closed_at, st.dayEnd), v = Number(o.total_usd || 0); byM[Number(k.slice(5, 7)) - 1] += v; byD[k] = (byD[k] || 0) + v; if (o.server_name) bySrv[o.server_name] = (bySrv[o.server_name] || 0) + v; }
+  const ids = new Set(paid.map(o => o.id)), qty = {};
+  for (const l of S.all('order_items', l => ids.has(l.order_id) && !l.void)) qty[l.name] = (qty[l.name] || 0) + Number(l.qty);
+  const best = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])[0] || ['—', 0];
+  const bm = byM.indexOf(Math.max(...byM)), [bd, bdv] = best(byD), [bi, biq] = best(qty), [bs] = best(bySrv);
+  const cell = (k, v, s) => `<div><small>${k}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  return `<div class="card yr"><h2>🎉 ${y} in review</h2><p class="mut small" style="margin-top:0">Only the owner sees this. Share it with the team at the end-of-year meeting.</p>
+    <div class="yrg">${cell('Total sales', usd(total), lrd(total * M.rate()))}${cell('Bills paid', paid.length.toLocaleString('en-US'), 'average ' + usd(total / paid.length))}
+    ${cell('Best month', MONTHS[bm], usd(byM[bm]))}${cell('Best day', bd, usd(bdv))}${cell('Best seller', esc(bi), biq + ' sold')}${cell('Top server', esc(bs), '')}</div></div>`;
 }
