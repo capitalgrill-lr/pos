@@ -1,6 +1,8 @@
 // Settings for owners and managers: business, exchange rate, staff, tables, menu, this device.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import { faceList, faceOff, faceOn, faceName, faceAvailable } from '../face.js';
+import { startFaceSetup } from './login.js';
 import { SEASONS } from '../season.js';
 import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
@@ -257,7 +259,12 @@ acts.mn_save = el => {
 // ---------- device & sync ----------
 function device() {
   const d = S.meta.device || {}, acc = S.meta.account || {}, st = Y.status, errs = S.meta.syncErrors || [];
-  return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
+  const fl = faceList().map(id => S.get('staff', id)).filter(Boolean);
+  const faceCard = `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Face / fingerprint unlock</h2>
+    <p class="mut small">Staff can open the app with ${faceName()} on this device instead of typing their PIN. It is offered after someone logs in with their PIN. Only faces or fingers saved in this device's own settings can be used.</p>
+    ${fl.length ? `<div class="list">${fl.map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b></div>${x.id === A.user.id || M.isMgr(A.user) ? `<button class="btn sm" data-act="fc_off" data-id="${x.id}">Turn off</button>` : ''}</div>`).join('')}</div>` : '<p class="mut small">Nobody uses it on this device yet.</p>'}
+    ${faceOn(A.user.id) ? '' : `<button class="btn" data-act="fc_on" style="margin-top:10px">Turn on for me (${esc(A.user.name)})</button>`}</div>`;
+  return faceCard + `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
@@ -282,3 +289,6 @@ acts.dv_signout = async () => {
 
 // ---------- backup ----------
 acts.st_backup = async () => { await downloadBackup(); render(); };
+
+acts.fc_off = el => { faceOff(el.dataset.id); M.log('Turned off face / fingerprint unlock', (S.get('staff', el.dataset.id) || {}).name || ''); toast('Turned off'); render(); };
+acts.fc_on = async () => { if (!(await faceAvailable())) return toast('This device has no Face ID, fingerprint or Windows Hello set up'); startFaceSetup(); setTimeout(render, 1500); };

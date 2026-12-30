@@ -2,11 +2,12 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { nyCountdown } from '../season.js';
+import { faceAvailable, faceOn, faceCheck, faceEnrol, faceName } from '../face.js';
 import * as Y from '../sync.js';
 import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 
-let pick = null, pin = '', msg = '', tries = 0, lockUntil = 0;
+let pick = null, pin = '', msg = '', tries = 0, lockUntil = 0, mode = '', seq = 0;
 
 // A person's name for screens: never show an email address as a name.
 export const shownName = s => !s ? '' : /@/.test(s.name || '') ? (M.ROLES[s.role] || 'Staff') : s.name;
@@ -44,14 +45,23 @@ export function vLogin() {
   return `<div class="lg">${brandPanel()}<main class="lg-main"><div class="lg-card lg-pin">
     ${avatar(s, true)}<h1>Hello, ${esc(shownName(s))}</h1><p class="lg-sub">${esc(M.ROLES[s.role] || '')}${s.staff_no ? ' · ' + esc(s.staff_no) : ''}${M.openShift(s.id) ? ' · <span class="lg-on">at work</span>' : ''}</p>
     <div class="pinbox">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
-    <p class="lg-msg">${esc(msg) || 'Enter your PIN'}</p>
+    <p class="lg-msg">${esc(msg) || (mode === 'out' ? 'Enter your PIN to clock out' : 'Enter your PIN')}</p>
+    ${faceOn(pick) ? `<button class="btn lg-face" data-act="lg_face">🙂 Unlock with ${faceName().split(' / ')[0]}</button>` : ''}
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="lg_key" data-k="${n}">${n}</button>`).join('')}
       <button data-act="lg_key" data-k="del" aria-label="Delete" class="k-del">⌫</button><button data-act="lg_key" data-k="0">0</button><button data-act="lg_go" class="k-go" aria-label="Enter">➜</button></div>
     <div class="lg-links"><button data-act="lg_back">‹ Back</button><button data-act="lg_forgot">Forgot PIN?</button>${M.openShift(pick) ? '<button data-act="lg_out">Clock out & leave</button>' : ''}</div>
   </div></main></div>`;
 }
 
-acts.lg_pick = el => { pick = el.dataset.id; pin = ''; msg = ''; render(); };
+acts.lg_pick = el => { pick = el.dataset.id; pin = ''; msg = ''; mode = ''; render(); if (faceOn(pick)) acts.lg_face(); };
+acts.lg_face = async () => {
+  const id = pick; if (!id || !faceOn(id)) return;
+  if (Date.now() < lockUntil) return;
+  const ok = await faceCheck(id);
+  if (pick !== id) return;
+  if (ok) { const s = S.get('staff', id); if (s && s.active !== false) return mode === 'out' ? clockOutNow(s) : loginAs(s, 'face'); }
+  msg = 'Use your PIN'; render();
+};
 // ---------- forgotten PIN: confirm with the owner's email and password, then set a new PIN ----------
 acts.lg_forgot = () => {
   const s = S.get('staff', pick); if (!s) return;
@@ -78,11 +88,16 @@ acts.lg_forgotgo = async () => {
   M.log('Reset a forgotten PIN', s.name + ' · confirmed with the owner login');
   tries = 0; lockUntil = 0; closeModal(); toast('New PIN set for ' + s.name + '. Enter it now.'); pin = ''; msg = ''; render();
 };
-acts.lg_back = () => { pick = null; pin = ''; msg = ''; render(); };
-acts.lg_key = el => {
+acts.lg_back = () => { pick = null; pin = ''; msg = ''; mode = ''; render(); };
+acts.lg_key = async el => {
   const k = el.dataset.k;
   if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
   msg = ''; render();
+  // Open as soon as the right PIN is typed: no need to press the arrow.
+  if (k === 'del' || pin.length < 4 || Date.now() < lockUntil) return;
+  const my = ++seq, s = S.get('staff', pick), p = pin;
+  if (s && await M.checkPin(s, p)) { if (my === seq && pin === p) { tries = 0; return mode === 'out' ? clockOutNow(s) : loginAs(s, 'pin'); } return; }
+  if (my === seq && pin === p && p.length === 6) acts.lg_go();   // 6 numbers and still wrong
 };
 async function verify() {
   if (Date.now() < lockUntil) { msg = 'Too many wrong PINs. Wait a minute.'; render(); return null; }
@@ -95,7 +110,11 @@ async function verify() {
 }
 acts.lg_go = async () => {
   const s = await verify(); if (!s) return;
-  pick = null; pin = ''; A.user = s; S.ctx.actor = s.name;
+  if (mode === 'out') return clockOutNow(s);
+  loginAs(s, 'pin');
+};
+function loginAs(s, how) {
+  pick = null; pin = ''; mode = ''; A.user = s; S.ctx.actor = s.name;
   if (/@/.test(s.name || '')) setTimeout(() => askName(s), 300);
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
@@ -103,10 +122,29 @@ acts.lg_go = async () => {
   A.view = s.role === 'kitchen' ? 'kitchen' : s.role === 'bar' ? 'bar' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : 'tables';
   toast('Welcome, ' + shownName(s) + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
+  if (how === 'pin') offerFace(s);
+}
+// After a PIN login, offer Face ID / fingerprint once per person on this device.
+async function offerFace(s) {
+  if (faceOn(s.id) || !(await faceAvailable())) return;
+  const k = 'cg-face-asked-' + s.id; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
+  setTimeout(() => {
+    if (document.querySelector('#modal .ov')) return;
+    openModal(`${mhead('Unlock faster next time?')}<p style="margin-top:0">Use <b>${faceName()}</b> instead of typing your PIN on <b>this device</b>. Only faces or fingers saved in this phone or tablet can open it.</p>
+      <p class="mut small">Best on your own phone. On a shared till, only the people saved in that device's settings can use it. You can still use your PIN any time.</p>
+      <div class="row"><button class="btn" data-act="mclose">Not now</button><button class="btn go" data-act="lg_faceon">Turn on</button></div>`);
+  }, 900);
+}
+acts.lg_faceon = async () => {
+  const s = A.user; if (!s) return closeModal();
+  try { await faceEnrol(s); M.log('Turned on face / fingerprint unlock', (S.meta.device || {}).name || ''); closeModal(); toast(faceName() + ' is on for ' + shownName(s) + ' on this device'); }
+  catch (e) { closeModal(); toast('Could not turn it on: ' + (e.name === 'NotAllowedError' ? 'cancelled' : e.message)); }
 };
+export const startFaceSetup = () => { const s = A.user; if (s) acts.lg_faceon(); };
+function clockOutNow(s) { M.clockOut(s); toast(shownName(s) + ' clocked out. Goodbye!'); pick = null; pin = ''; mode = ''; render(); }
 acts.lg_out = async () => {
-  const s = await verify(); if (!s) return;
-  M.clockOut(s); toast(shownName(s) + ' clocked out. Goodbye!'); pick = null; pin = ''; render();
+  if (pin.length < 4) { mode = 'out'; msg = 'Enter your PIN to clock out'; render(); if (faceOn(pick)) acts.lg_face(); return; }
+  const s = await verify(); if (!s) return; clockOutNow(s);
 };
 // ---------- ID card: barcode scanner, phone camera, or typing the number ----------
 function byCard(code) {
