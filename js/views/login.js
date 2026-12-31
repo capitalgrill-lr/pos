@@ -21,7 +21,8 @@ setInterval(() => { const el = document.getElementById('lg-clock'); if (el) { co
 
 function brandPanel() {
   const c = clock(), dev = (S.meta.device || {}).name || '';
-  return `<aside class="lg-brand">
+  const se = M.seasonNow();
+  return `<aside class="lg-brand">${se && se.fx ? '<canvas class="fx" aria-hidden="true"></canvas>' : ''}
     <img class="lg-logo" src="img/logo-hd.jpg" alt="${esc(M.bizName())}">
     <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
     <div class="lg-tag">Restaurant · Bar · Lodge</div>

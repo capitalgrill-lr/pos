@@ -45,8 +45,8 @@ export function nyCountdown(d = new Date()) {
 // Light falling effect for the login screen (stops itself when the screen changes).
 export function startFx(kind) {
   if (!kind || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const host = document.querySelector('.lg-brand'); if (!host || host.querySelector('canvas.fx')) return;
-  const cv = document.createElement('canvas'); cv.className = 'fx'; host.prepend(cv);
+  const host = document.querySelector('.lg-brand'), cv = host && host.querySelector('canvas.fx');
+  if (!cv || cv.__fx) return; cv.__fx = 1;   // the canvas is part of the page; start its animation once
   const ctx = cv.getContext('2d'), N = innerWidth < 700 ? 26 : 50;
   const cols = kind === 'confetti' ? ['#f5c542', '#e8492f', '#ffffff', '#3cc07a', '#5aa9ff'] : kind === 'flag' ? ['#bf0a30', '#ffffff', '#002868'] : kind === 'hearts' ? ['#ff5a7a', '#ffd1dc'] : ['#ffffff'];
   const P = [...Array(N)].map(() => ({ x: Math.random(), y: Math.random(), s: .4 + Math.random(), r: Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)] }));
