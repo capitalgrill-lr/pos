@@ -206,7 +206,8 @@ acts.od_more = () => {
     <label class="f">Guests<input id="om-guests" type="number" inputmode="numeric" min="0" value="${esc(o.guests ?? '')}"></label>
     <label class="f">Customer (for points and history)<input id="om-cust" list="om-custs" value="${esc(o.customer_id && S.get('customers', o.customer_id) ? custLabel(S.get('customers', o.customer_id)) : '')}" placeholder="Type name or phone">${custDatalist('om-custs')}</label>
     <label class="f">Move to table<select id="om-table"><option value="">Keep where it is</option>${tables.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.area)})</option>`).join('')}</select></label></div>
-    <button class="btn pri block" data-act="om_save">Save</button><div class="sep"></div>
+    <button class="btn pri block" data-act="om_save">Save</button>
+    <button class="btn block" style="margin-top:10px" data-act="tr_open">⇄ Move or join bills (put this bill on someone else)</button><div class="sep"></div>
     <div class="row"><button class="btn" data-act="om_disc">Discount${o.discount_pct ? ' (' + o.discount_pct + '%)' : ''}</button><button class="btn danger" data-act="om_void">Cancel this bill</button></div>
     ${A.user.role !== 'server' && M.orderLines(o.id).some(l => !l.void) ? '<button class="btn block" style="margin-top:10px" data-act="om_inv">Customer pays later → make invoice</button>' : ''}`);
 };
@@ -220,7 +221,7 @@ acts.om_save = () => {
   { const c = fromLabel($('#om-cust').value); o.customer_id = c ? c.id : null; }
   if (tid) {
     const busy = S.all('orders', x => x.status === 'open' && x.table_id === tid && x.id !== o.id)[0];
-    if (busy) { toast('That table already has an open bill'); return; }
+    if (busy) { closeModal(); return joinAsk(o, busy); }
     const t = S.get('floor_tables', tid); o.table_id = t.id; o.table_label = t.name; o.place = t.area; M.log('Moved a bill', o.number + ' to ' + t.name);
   }
   S.save('orders', o); closeModal(); refresh();
@@ -246,3 +247,85 @@ acts.om_void = async () => {
   A.view = 'tables'; A.orderId = null; render(); toast('Bill cancelled');
 };
 export { showReceipt };
+
+// ---------- move or join bills ----------
+// "Put this person's bill on me": all items go onto another open bill and this bill disappears.
+// Or move only some items to another bill, or to a new bill for another person.
+const openBills = (not) => S.all('orders', x => x.status === 'open' && x.id !== not).sort((a, b) => String(a.table_label).localeCompare(String(b.table_label), undefined, { numeric: true }));
+const billBtn = (o, act, extra = '') => `<button class="li" data-act="${act}" data-to="${o.id}" ${extra}><div class="grow"><b>${esc(o.table_label || o.number)}</b>${o.table_id ? '' : ' <span class="mut small">(' + esc(o.place || 'walk-in') + ')</span>'}<br><span class="mut small">${esc(o.number)}${o.server_name ? ' · ' + esc(o.server_name) : ''}</span></div><b class="num">${usd(o.total_usd)}</b></button>`;
+let trMode = 'all', trQty = {};
+acts.tr_open = () => { trMode = 'all'; trQty = {}; trDraw(); };
+acts.tr_mode = el => { trMode = el.dataset.v; trDraw(); };
+function trDraw() {
+  const o = order(); if (!o) return closeModal();
+  const others = openBills(o.id), lines = M.orderLines(o.id).filter(l => !l.void);
+  const tabs = `<div class="chips" style="margin-bottom:12px"><button class="chip${trMode === 'all' ? ' on' : ''}" data-act="tr_mode" data-v="all">Whole bill</button><button class="chip${trMode === 'some' ? ' on' : ''}" data-act="tr_mode" data-v="some">Only some items</button></div>`;
+  let body;
+  if (trMode === 'all') body = `<p class="mut" style="margin-top:0">Put all of <b>${esc(o.table_label || o.number)}</b> (${usd(o.total_usd)}) on another person's bill. Choose whose bill it goes on:</p>
+    <div class="list">${others.map(x => billBtn(x, 'tr_join')).join('') || '<p class="mut small">No other open bills. To move it to an empty table, use "Move to table" instead.</p>'}</div>`;
+  else body = `<p class="mut" style="margin-top:0">Choose how many of each item to move.</p>
+    <div class="list">${lines.map(l => { const n = trQty[l.id] || 0; return `<div class="li"><div class="grow"><b>${esc(l.name)}</b><br><span class="mut small">${l.qty} on this bill · ${money(l.price, l.currency)} each</span></div>
+      <div class="ctl trq"><button data-act="tr_q" data-id="${l.id}" data-d="-1" aria-label="One less">−</button><span class="num">${n}</span><button data-act="tr_q" data-id="${l.id}" data-d="1" aria-label="One more">+</button><button class="tx" data-act="tr_q" data-id="${l.id}" data-d="all">All</button></div></div>`; }).join('')}</div>
+    <p style="font-weight:800;margin:14px 0 6px">Move them to</p>
+    <label class="f" style="margin-bottom:8px">A new bill for another person<div class="row"><input id="tr-new" placeholder="Their name, e.g. Mr Kollie"><button class="btn go" data-act="tr_some" data-to="new" style="flex:none">Move</button></div></label>
+    ${others.length ? `<p class="mut small" style="margin:6px 0">or onto someone's bill:</p><div class="list">${others.map(x => billBtn(x, 'tr_some')).join('')}</div>` : ''}`;
+  openModal(`${mhead('Move or join bills')}${tabs}${body}`);
+}
+acts.tr_q = el => {
+  const l = S.get('order_items', el.dataset.id); if (!l) return;
+  const d = el.dataset.d; trQty[l.id] = d === 'all' ? Number(l.qty) : Math.max(0, Math.min(Number(l.qty), (trQty[l.id] || 0) + Number(d))); trDraw();
+};
+function joinAsk(o, to) {
+  openModal(`${mhead('Join bills?')}<p style="margin-top:0"><b>${esc(to.table_label || to.number)}</b> already has an open bill (${usd(to.total_usd)}).</p>
+    <p>Put all of <b>${esc(o.table_label || o.number)}</b> (${usd(o.total_usd)}) on that bill? The two become one bill.</p>
+    <div class="row"><button class="btn" data-act="mclose">No</button><button class="btn go" data-act="tr_join" data-to="${to.id}">Yes, join them</button></div>`);
+}
+// Put a line on another bill; if that bill already has the same item at the same price, add to it.
+function intoBill(l, to) {
+  const same = M.orderLines(to.id).find(x => !x.void && x.id !== l.id && x.item_id === l.item_id && x.name === l.name && Number(x.price) === Number(l.price) && x.currency === l.currency && (x.note || '') === (l.note || ''));
+  if (same) { same.qty = Number(same.qty) + Number(l.qty); same.sent_qty = Number(same.sent_qty || 0) + Number(l.sent_qty || 0); S.save('order_items', same); S.remove('order_items', l); }
+  else { l.order_id = to.id; S.save('order_items', l); }
+}
+function moveLine(l, to, n, sent) {
+  if (n >= Number(l.qty)) return intoBill(l, to);
+  const { id, created_at, updated_at, ...rest } = l;
+  intoBill(S.save('order_items', { ...rest, order_id: to.id, qty: n, sent_qty: Math.min(n, sent) }), to);
+  l.qty = Number(l.qty) - n; l.sent_qty = Math.max(0, sent - Math.min(n, sent)); S.save('order_items', l);
+}
+function closeIfEmpty(o, why) {
+  if (M.orderLines(o.id).some(l => !l.void)) { M.refreshTotals(o); return false; }
+  S.remove('orders', o); return true;
+}
+acts.tr_join = async el => {
+  const o = order(), to = S.get('orders', el.dataset.to); if (!o || !to || to.status !== 'open') return toast('That bill is no longer open');
+  if (!(await ask('Join the bills?', `All of ${o.table_label || o.number} (${usd(o.total_usd)}) goes onto ${to.table_label || to.number}'s bill (${usd(to.total_usd)}).`, 'Yes, join them'))) return;
+  for (const l of M.orderLines(o.id)) { if (l.void) { l.order_id = to.id; S.save('order_items', l); } else intoBill(l, to); }
+  for (const t of S.all('kitchen_tickets', t => t.order_id === o.id && t.status !== 'served')) { t.order_id = to.id; t.number = to.number; t.table_label = to.table_label; S.save('kitchen_tickets', t); }
+  if (!to.customer_id && o.customer_id) to.customer_id = o.customer_id;
+  if (Number(o.guests) || Number(to.guests)) to.guests = (Number(to.guests) || 0) + (Number(o.guests) || 0);
+  to.note = [to.note, 'Joined ' + (o.table_label || '') + ' ' + o.number].filter(Boolean).join(' · ');
+  M.refreshTotals(to);
+  M.log('Joined bills', `${o.number} (${o.table_label || ''}, ${usd(o.total_usd)}) put on ${to.number} (${to.table_label || ''})`);
+  S.remove('orders', o);
+  closeModal(); toast(`Done: now one bill on ${to.table_label || to.number}`); openOrder(to.id);
+};
+acts.tr_some = async el => {
+  const o = order(); if (!o) return;
+  const pick = M.orderLines(o.id).filter(l => !l.void && trQty[l.id] > 0); if (!pick.length) return toast('Choose at least one item to move');
+  let to;
+  if (el.dataset.to === 'new') {
+    const name = ($('#tr-new').value || '').trim(); if (!name) { toast('Type the person\'s name'); $('#tr-new').focus(); return; }
+    const st = M.settings();
+    to = S.save('orders', { number: M.nextNumber(), status: 'open', table_id: null, table_label: name, place: o.place || 'Restaurant',
+      server_id: o.server_id, server_name: o.server_name, guests: null, discount_pct: 0, service_pct: Number(o.service_pct) || 0, tax_pct: Number(o.tax_pct) || 0,
+      rate: o.rate || M.rate(), total_usd: 0, total_lrd: 0, opened_at: nowIso() });
+  } else { to = S.get('orders', el.dataset.to); if (!to || to.status !== 'open') return toast('That bill is no longer open'); }
+  const cnt = pick.reduce((a, l) => a + trQty[l.id], 0);
+  for (const l of pick) moveLine(l, to, trQty[l.id], Number(l.sent_qty || 0));
+  M.refreshTotals(to);
+  const gone = closeIfEmpty(o);
+  M.log('Moved items to another bill', `${pick.map(l => trQty[l.id] + ' × ' + l.name).join(', ')} from ${o.number} (${o.table_label || ''}) to ${to.number} (${to.table_label || ''})`);
+  trQty = {}; closeModal();
+  toast(`${cnt} item(s) moved to ${to.table_label || to.number}`);
+  if (gone) openOrder(to.id); else refresh();
+};
