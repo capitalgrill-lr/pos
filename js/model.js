@@ -129,7 +129,10 @@ export function clockOut(st, by) {
 // ---------- receipt text (32 characters wide, for receipt printers) ----------
 export function receiptText(order, lines, pays, opts = {}) {
   const st = settings(), W = 32, line = '-'.repeat(W);
-  const c = x => x.length >= W ? x : ' '.repeat(Math.floor((W - x.length) / 2)) + x;
+  // Centre a line; longer text is wrapped onto more lines so nothing runs off the paper.
+  const c = x => { x = String(x || '').trim(); if (!x) return ''; const out = []; let cur = '';
+    for (const w of x.split(/\s+/)) { if (cur && (cur + ' ' + w).length > W) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; while (cur.length > W) { out.push(cur.slice(0, W)); cur = cur.slice(W); } }
+    if (cur) out.push(cur); return out.map(l => ' '.repeat(Math.max(0, Math.floor((W - l.length) / 2))) + l).join('\n'); };
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
   const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());

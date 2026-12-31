@@ -24,7 +24,7 @@ export async function receiptPdf(text, filename, withLogo = true) {
   const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
   const logo = withLogo ? await logoData() : null;
   if (logo) try { d.addImage(logo, 'JPEG', 23.5, 4, 33, 26.8); } catch (e) {}
-  d.setFont('courier', 'normal'); d.setFontSize(9);
+  d.setFont('courier', 'bold'); d.setFontSize(9); d.setTextColor(0, 0, 0);
   lines.forEach((l, i) => d.text(l, 6, top + i * lh));
   await saveBlob(d.output('blob'), filename, 'application/pdf');
 }
