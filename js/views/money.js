@@ -8,6 +8,7 @@ import { sendReport } from './dash.js';
 import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
 import { deviceCopy } from './backup.js';
 import { stockForOrder, stockNeed, stockTaken } from './stock.js';
+import { depositList } from './deposits.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -39,7 +40,7 @@ export function vMoney() {
 function vDay(tabs) {
   const today = M.today(); day = day || today;
   const m = dayMoney(day), c = m.count, mgr = M.isMgr(A.user), closed = !!(c && c.closed_at), till = ['owner', 'manager', 'cashier'].includes(A.user.role);
-  const edit = !closed && A.user.role !== 'server';
+  const edit = !closed && till;   // read-only for supervisors who only check
   const diff = (got, want, cur) => { const d = Number(got) - want; const t = Math.abs(d) < (cur === 'LRD' ? 1 : 0.01) ? 'Correct' : (d > 0 ? 'Over by ' : 'Short by ') + money(Math.abs(d), cur); return `<span class="tag ${t === 'Correct' ? 'green' : d > 0 ? 'gold' : 'red'}">${t}</span>`; };
   return `<div class="page-h"><div><h1>Money</h1><span class="mut small">Business day ${esc(day)}${day === today ? ' (today)' : ''} · ends ${M.settings().dayEnd}:00 next morning</span></div>
     <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}${till && !closed ? '<button class="btn pri" data-act="dc_close">Close the day</button>' : ''}</div></div>${tabs}${shiftBanner()}
@@ -52,6 +53,7 @@ function vDay(tabs) {
     <div class="card" style="margin:14px 0"><h2>How it was paid</h2><table><thead><tr><th>Method</th><th class="n">US$</th><th class="n">L$</th><th class="n">Payments</th></tr></thead><tbody>
       ${Object.entries(m.by).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : '—'}</td><td class="n">${v.LRD ? lrd(v.LRD) : '—'}</td><td class="n">${v.n}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing received yet.</td></tr>'}
       <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.filter(p => Number(p.amount) > 0).length}</td></tr></tbody></table><p class="mut small" style="margin:8px 0 0">Amounts are after change given back. Example: a customer paid US$20 and got L$1,400 change → +$20.00 and −L$1,400.</p></div>
+    ${till ? depositList() : ''}
     <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${edit ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
       <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr && !closed ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
     <div class="card"><h2>Cash count</h2><p class="mut small">Count the cash in the drawer at closing. “Float” is the change money that was in the drawer at the start.</p>

@@ -3,6 +3,7 @@ import * as S from '../store.js';
 import { esc, ago, mins, nowIso, toast } from '../util.js';
 import { A, acts, render } from '../ui.js';
 import { printText } from '../print.js';
+import './portions.js';
 
 // ---------- printed tickets ----------
 // Each kitchen or bar device can print tickets on its own receipt printer, by hand or automatically.
@@ -54,7 +55,7 @@ export function vKitchen(mine = 'kitchen') {
     }).join('') : '<p class="empty">Nothing here</p>'}</section>`;
   };
   return `<div class="page-h"><div><h1>${mine === 'bar' ? 'Bar orders' : 'Kitchen orders'}</h1><span class="mut small">${mine === 'bar' ? 'Drinks only. Food goes to the Kitchen screen.' : 'Food only. Drinks go to the Bar screen.'}</span></div>
-    <button class="btn${autoPrint(mine) ? ' go' : ''}" data-act="kt_auto" data-v="${mine}">${autoPrint(mine) ? '🖨 Auto-print: ON' : '🖨 Auto-print: off'}</button></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="pt_open" data-v="${mine === 'bar' ? 'Drinks' : 'Food'}">🍽 Today's portions</button><button class="btn${autoPrint(mine) ? ' go' : ''}" data-act="kt_auto" data-v="${mine}">${autoPrint(mine) ? '🖨 Auto-print: ON' : '🖨 Auto-print: off'}</button></div></div>
     ${autoPrint(mine) ? '<p class="mut small" style="margin-top:-6px">New tickets print on this device\'s printer as they arrive. Keep this screen open.</p>' : ''}
     <div class="kcols">${col('new', 'New', 'Start preparing', 'cooking')}${col('cooking', 'Preparing', 'Ready ✓', 'ready')}${col('ready', 'Ready to serve', 'Served', 'served')}</div>
     <p class="mut small">Orders waiting 20 minutes or more turn red.</p>`;

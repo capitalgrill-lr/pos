@@ -2,6 +2,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { faceList, faceOff, faceOn, faceName, faceAvailable } from '../face.js';
+import { startCscreen } from './cscreen.js';
 import { startFaceSetup } from './login.js';
 import { SEASONS } from '../season.js';
 import * as Y from '../sync.js';
@@ -90,6 +91,7 @@ acts.sf_edit = el => {
     <label class="f">Works for<select id="sf-unit">${M.UNITS.map(u => `<option ${presetUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
     <label class="f">${s ? (s.pin_hash ? 'New PIN (leave empty to keep)' : 'PIN (only if they will use the tills)') : 'PIN (4 to 6 numbers · not needed for event staff)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
     <label class="f">Skills / jobs they can do<input id="sf-skills" value="${esc(s ? s.skills || '' : '')}" placeholder="Waiter, cook, usher, decorator…"></label>
+    ${own ? `<label class="chk" style="margin:4px 0 12px"><input type="checkbox" id="sf-audit" ${s && s.can_audit ? 'checked' : ''}> <span><b>Can check the money</b> (read-only): Checks, Money and Bills pages, mobile money checklist. For a supervisor or accountant. Cannot take payments or change anything.</span></label>` : ''}
     <div class="row" style="${own ? '' : 'display:none'}"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
       <label class="f" style="margin:0">Per<select id="sf-per">${['event', 'day', 'hour', 'month'].map(u => `<option ${(s ? s.pay_unit : (M.isEventRole(presetRole) ? 'event' : 'month')) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
     <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
@@ -119,6 +121,7 @@ acts.sf_save = async el => {
   const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null,
     unit: $('#sf-unit').value, skills: $('#sf-skills').value.trim() || null, pay_rate: rate === '' ? null : Number(rate), pay_unit: $('#sf-per').value }, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
   ensureStaffNo(row);
+  { const au = $('#sf-audit'); if (au && (au.checked || (s && s.can_audit))) { if (!!(s && s.can_audit) !== au.checked) M.log(au.checked ? 'Allowed money checks' : 'Stopped money checks', name); row.can_audit = au.checked; } }
   S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ') · ' + row.staff_no);
   render();
   if (s) { closeModal(); toast('Saved ' + name); } else { toast(name + ' added · ID ' + row.staff_no); showCard(row.id); }
@@ -180,7 +183,7 @@ function menu() {
   const cats = S.all('categories', c => c.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const items = S.all('menu_items', m => m.area === mArea).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   return `<div class="page-h"><div class="chips">${M.AREAS.map(a => `<button class="chip${mArea === a ? ' on' : ''}" data-act="mn_area" data-v="${a}">${a}</button>`).join('')}</div>
-    <div class="row" style="flex:none"><button class="btn${photoMode ? ' go' : ''}" data-act="mn_photos">${photoMode ? '✓ Done' : '📷 Add photos'}</button><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
+    <div class="row" style="flex:none"><button class="btn${photoMode ? ' go' : ''}" data-act="mn_photos">${photoMode ? '✓ Done' : '📷 Add photos'}</button><button class="btn" data-act="hh_open">🍹 Happy hour</button><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
     ${photoMode ? photoGrid(items, cats) : cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
       <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}${m.special ? ' · special ' + money(m.special.price, m.currency) + ' ' + esc(m.special.from) + '–' + esc(m.special.to) : ''}${m.cost != null && Number(m.price) ? ' · food cost ' + Math.round(m.cost / m.price * 100) + '%' : ''}${m.online === false ? ' · not online' : ''}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
     ${!photoMode && items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
@@ -264,7 +267,9 @@ function device() {
     <p class="mut small">Staff can open the app with ${faceName()} on this device instead of typing their PIN. It is offered after someone logs in with their PIN. Only faces or fingers saved in this device's own settings can be used.</p>
     ${fl.length ? `<div class="list">${fl.map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b></div>${x.id === A.user.id || M.isMgr(A.user) ? `<button class="btn sm" data-act="fc_off" data-id="${x.id}">Turn off</button>` : ''}</div>`).join('')}</div>` : '<p class="mut small">Nobody uses it on this device yet.</p>'}
     ${faceOn(A.user.id) ? '' : `<button class="btn" data-act="fc_on" style="margin-top:10px">Turn on for me (${esc(A.user.name)})</button>`}</div>`;
-  return faceCard + `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
+  const csCard = `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>📺 Customer screen</h2><p class="mut small">Turn this device (an old phone or tablet facing the customer) into a screen that shows the bill as the cashier adds items, the total in US$ and L$, and your Orange Money / MoMo numbers. It follows one till. To stop it, tap ⋯ in the corner and enter a manager PIN.</p>
+    <div class="row"><select id="cs-dev">${S.all('devices').filter(x => x.id !== d.id).map(x => `<option value="${esc(x.code)}">${esc(x.name)} (${esc(x.code)})</option>`).join('') || '<option value="">No other device yet</option>'}</select><button class="btn go" style="flex:none" data-act="cs_start">Start</button></div></div>`;
+  return faceCard + csCard + `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
@@ -300,3 +305,35 @@ acts.st_backup = async () => { await downloadBackup(); render(); };
 
 acts.fc_off = el => { faceOff(el.dataset.id); M.log('Turned off face / fingerprint unlock', (S.get('staff', el.dataset.id) || {}).name || ''); toast('Turned off'); render(); };
 acts.fc_on = async () => { if (!(await faceAvailable())) return toast('This device has no Face ID, fingerprint or Windows Hello set up'); startFaceSetup(); setTimeout(render, 1500); };
+
+acts.cs_start = async () => { const c = $('#cs-dev').value; if (!c) return toast('Set up the till first'); if (!(await ask('Start the customer screen?', 'This device will only show the bill of that till until a manager stops it.', 'Start'))) return; A.user = null; try { localStorage.removeItem('cgpos-user'); } catch (e) {} startCscreen(c); };
+
+// ---------- happy hour for many items at once ----------
+acts.hh_open = () => {
+  const cats = S.all('categories').sort((a, b) => (a.sort || 0) - (b.sort || 0)), WDN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const on = S.all('menu_items', m => m.special && m.special.price != null);
+  openModal(`${mhead('🍹 Happy hour')}
+    <p class="mut" style="margin-top:0">Make items cheaper at set hours. The till uses the special price by itself during those hours, and the normal price the rest of the time. Staff cannot give it at the wrong time.</p>
+    <label class="f">Which items<select id="hh-cat"><option value="area:Drinks">All drinks</option><option value="area:Food">All food</option>${cats.map(c => `<option value="cat:${c.id}">${esc(c.name)} (${esc(c.area)})</option>`).join('')}</select></label>
+    <div class="grid2"><label class="f">Discount %<input id="hh-pct" type="number" inputmode="numeric" value="20" min="1" max="90"></label><span></span>
+    <label class="f">From<input id="hh-from" type="time" value="17:00"></label><label class="f">To<input id="hh-to" type="time" value="19:00"></label></div>
+    <p class="mut small" style="margin:0 0 6px">Days (none ticked = every day)</p>
+    <div class="chips" style="flex-wrap:wrap;margin-bottom:12px">${WDN.map((d, i) => `<label class="chip"><input type="checkbox" class="hh-d" value="${i}" ${i >= 1 && i <= 5 ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+    <button class="btn pri block lg" data-act="hh_save">Start happy hour</button>
+    ${on.length ? `<div class="sep"></div><p class="small"><b>${on.length} item(s)</b> have a special now.</p><button class="btn danger block" data-act="hh_clear">Stop all happy hour prices</button>` : ''}`);
+};
+acts.hh_save = async () => {
+  const [k, id] = $('#hh-cat').value.split(':'), pct = Math.min(90, Math.max(1, Number($('#hh-pct').value) || 0));
+  const from = $('#hh-from').value || '17:00', to = $('#hh-to').value || '19:00', days = [...document.querySelectorAll('.hh-d')].filter(i => i.checked).map(i => Number(i.value));
+  const L = S.all('menu_items', m => m.active !== false && (k === 'area' ? m.area === id : m.category_id === id));
+  if (!L.length) return toast('No items there');
+  const ok = await approve(`Happy hour: ${pct}% off ${L.length} item(s), ${from}–${to}`); if (!ok) return;
+  for (const m of L) { const p = Number(m.price) * (1 - pct / 100); m.special = { price: m.currency === 'LRD' ? Math.round(p / 5) * 5 : Math.round(p * 4) / 4, from, to, days: days.length === 7 ? [] : days }; S.save('menu_items', m); }
+  M.log('Set happy hour', `${pct}% off ${L.length} item(s) ${from}–${to} · approved by ${ok.by}`);
+  closeModal(); toast('Happy hour set for ' + L.length + ' item(s)'); render();
+};
+acts.hh_clear = async () => {
+  const L = S.all('menu_items', m => m.special); const ok = await approve(`Stop happy hour on ${L.length} item(s)`); if (!ok) return;
+  for (const m of L) { m.special = null; S.save('menu_items', m); }
+  M.log('Stopped happy hour', L.length + ' item(s) · approved by ' + ok.by); closeModal(); toast('Happy hour stopped'); render();
+};

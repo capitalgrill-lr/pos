@@ -4,6 +4,7 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask, patch } from '../ui.js';
 import { openPay, showReceipt, phoneFor } from './pay.js';
+import { portionsMap } from './portions.js';
 import { printText, receiptPdf } from '../print.js';
 import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
@@ -39,7 +40,8 @@ function itemsGrid() {
   const list = S.all('menu_items', m => m.active !== false && (q ? m.name.toLowerCase().includes(q) : m.area === A.area && (!A.cat || m.category_id === A.cat)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
+  const left = portionsMap();
+  return list.map(m => `<button class="it${left[m.id] === 0 ? ' out' : ''}" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${m.id in left ? `<i class="left">${left[m.id] ? left[m.id] + ' left' : 'Sold out'}</i>` : ''}${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -99,6 +101,8 @@ inputs.od_n = el => { A.nAdd = Math.max(0, Math.floor(Number(el.value) || 0)); }
 
 acts.it_add = el => {
   const m = S.get('menu_items', el.dataset.id); if (!m) return;
+  { const left = portionsMap(), want = A.nAdd > 1 ? A.nAdd : 1;
+    if (m.id in left && left[m.id] < want) return toast(left[m.id] ? `Only ${left[m.id]} ${m.name} left today` : `${m.name} is sold out today. The kitchen can change the count in "Today's portions".`); }
   const o = ensureOrder();
   const price = M.priceNow(m), n = A.nAdd > 1 ? A.nAdd : 1; A.nAdd = 0; const nb = $('#od-n'); if (nb) nb.value = '';
   const ex = M.orderLines(o.id).find(l => l.item_id === m.id && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);

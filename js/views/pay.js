@@ -8,6 +8,7 @@ import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
 import { redeem, unredeem } from './club.js';
 import { stockForOrder } from './stock.js';
+import { openDeposits, depParts } from './deposits.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 import { shiftId, canCharge, shiftGate } from './shifts.js';
 
@@ -50,6 +51,7 @@ function draw() {
     <div class="due"><div><small>${s.done ? 'Fully paid' : P.list.length ? 'Still to pay' : 'Amount due'}</small><strong class="num">${cur === 'LRD' ? lrd(s.rem * s.t.rate) : usd(s.rem)}</strong>${P.list.length && !s.done ? `<small style="display:block;opacity:.8">= ${cur === 'LRD' ? usd(s.rem) : lrd(s.rem * s.t.rate)}</small>` : ''}</div>
       <div style="text-align:right"><small>Bill total</small><b class="num">${usd(s.t.usd)}</b><br><span class="num small" style="opacity:.8">${lrd(s.t.lrd)} · L$${s.t.rate}/$1</span></div></div>
     ${P.chg ? "" : custBox(s)}
+    ${!P.chg && !s.done && openDeposits().filter(d => !P.list.some(x => x.depId === d.id)).length ? `<button class="btn block" style="margin-bottom:10px" data-act="py_dep">🧾 Customer paid a deposit? Use it (${openDeposits().filter(d => !P.list.some(x => x.depId === d.id)).length} waiting)</button>` : ''}
     ${P.chg || s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? (p.ref === 'Sent back' ? 'Sent back by ' + esc(p.method) : 'Change given') : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
@@ -184,6 +186,7 @@ function finish() {
   if (!fresh || fresh.status !== 'open' || paidBefore(o.id)) { P = null; closeModal(); toast('This bill was already paid. It was NOT charged again.'); render(); return; }
   P.finishing = true;
   for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null });
+  for (const x of P.list) if (x.depId) { const d = S.get('payments', x.depId); if (d) { d.ref = (d.ref || '') + ' · used on ' + o.number; S.save('payments', d); } }
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
   stockForOrder(o, -1); addPoints(o, 1);
@@ -216,3 +219,20 @@ export function showReceipt(orderId, fresh = false) {
     closeModal(); toast('Sale ' + o.number + ' voided'); render();
   };
 }
+
+// ---------- use a deposit ----------
+acts.py_dep = () => {
+  const L = openDeposits().filter(d => !P.list.some(x => x.depId === d.id));
+  openModal(`${mhead('Use a deposit')}<input id="pd-q" type="search" placeholder="Search name or phone" data-in="py_depq" style="margin-bottom:8px" autofocus>
+    <div class="list" id="pd-list">${depRows(L)}</div><button class="btn block" style="margin-top:10px" data-act="py_depback">Back to payment</button>`);
+};
+const depRows = L => L.map(d => { const x = depParts(d); return `<button class="li" data-act="py_depuse" data-id="${d.id}"><div class="grow"><b>${esc(x.name)}</b> · ${money(d.amount, d.currency)}<br><span class="mut small">${esc(x.what !== '-' ? x.what : '')} · ${new Date(d.received_at).toLocaleDateString()} · ${esc(d.receipt_no || '')}</span></div><span class="mut">Use ›</span></button>`; }).join('') || '<p class="mut small">No deposit found.</p>';
+inputs.py_depq = el => { const q = el.value.toLowerCase(); $('#pd-list').innerHTML = depRows(openDeposits().filter(d => !P.list.some(x => x.depId === d.id) && (d.ref || '').toLowerCase().includes(q))); };
+acts.py_depback = () => draw();
+acts.py_depuse = el => {
+  const d = S.get('payments', el.dataset.id); if (!d) return draw();
+  const s = state(), due = d.currency === 'LRD' ? Math.round(s.rem * s.t.rate) : Math.round(s.rem * 100) / 100, a = Number(d.amount);
+  P.list.push({ method: 'Deposit', currency: d.currency, amount: a, ref: 'Deposit ' + (d.receipt_no || ''), depId: d.id });
+  if (a > due + (d.currency === 'LRD' ? 0.5 : 0.005)) { const extra = Math.round((a - due) * 100) / 100; P.list.push({ method: 'Cash', currency: d.currency, amount: -extra, ref: 'Change given', change: extra }); toast('The deposit is more than the bill: give back ' + money(extra, d.currency) + ' from the drawer'); }
+  if (state().done) finish(); else draw();
+};

@@ -91,6 +91,7 @@ export function vInsights() {
       <div class="card"><h2>Staff</h2><table><tbody>${srv.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="n">${v.n} bill(s)</td><td class="n"><b>${usd(v.usd)}</b></td></tr>`).join('') || '<tr><td class="mut">—</td></tr>'}</tbody></table>
         ${Object.keys(a.short).length ? `<h3 style="margin-top:12px">Till counts</h3><p class="small">${Object.entries(a.short).map(([n, d]) => `${esc(n)}: <span class="tag ${Math.abs(d) < 0.01 ? 'green' : d > 0 ? 'gold' : 'red'}">${Math.abs(d) < 0.01 ? 'correct' : (d > 0 ? 'over ' : 'short ') + usd(Math.abs(d))}</span>`).join(' ')}</p>` : ''}
         ${a.voids ? `<p class="small" style="margin:8px 0 0">Cancelled sales: <b>${a.voids}</b> (was ${b.voids})</p>` : ''}</div>
+      ${menuEng(all)}
       <div class="card"><h2>Reorder list</h2>${ro.length ? `<table><tbody>${ro.map(r => `<tr><td><b>${esc(r.s.name)}</b><br><span class="mut small">have ${Math.round(r.have * 100) / 100} ${esc(r.s.unit)}${r.last ? ' · last paid ' + money(r.last.cost, r.s.cost_currency || 'USD') : ''}</span></td><td class="n">buy ~${r.want} ${esc(r.s.unit)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut small">Nothing is running low.</p>'}</div>
     </div>`;
 }
@@ -129,4 +130,16 @@ export async function insightsPdf() {
   if (ro.length) { K.heading(P, 'Reorder list'); K.table(P, [{ h: 'Item', w: 70 }, { h: 'Have', w: 25, a: 'right' }, { h: 'Buy about', w: 30, a: 'right' }, { h: 'Last price', w: 30, a: 'right' }], ro.map(r => [r.s.name, Math.round(r.have * 100) / 100 + ' ' + r.s.unit, r.want + ' ' + r.s.unit, r.last ? money(r.last.cost, r.s.cost_currency || 'USD') : '—'])); }
   K.finish(P);
   await saveBlob(P.output('blob'), 'Business report ' + p.cur[0] + '.pdf', 'application/pdf');
+}
+
+// Menu engineering: which dishes to push, re-price, promote or drop (needs item costs for profit).
+function menuEng(all) {
+  const k = all.filter(x => x.costKnown && x.qty > 0).map(x => ({ ...x, m: (x.usd - x.cost) / x.qty }));
+  if (k.length < 3) return `<div class="card"><h2>Menu engineering</h2><p class="mut small" style="margin:0">Add the cost of items (Stock → link items or recipes) to see which dishes make the most money. Needs at least 3 items with costs sold in this period.</p></div>`;
+  const avgQ = k.reduce((a, x) => a + x.qty, 0) / k.length, avgM = k.reduce((a, x) => a + x.m, 0) / k.length;
+  const G = [['⭐ Stars', 'Popular and profitable: keep them, put them first.', x => x.qty >= avgQ && x.m >= avgM],
+    ['🐴 Workhorses', 'Popular but little profit: raise the price a little or make them cheaper to prepare.', x => x.qty >= avgQ && x.m < avgM],
+    ['❓ Puzzles', 'Good profit but not selling: promote them, better photo, staff suggest them.', x => x.qty < avgQ && x.m >= avgM],
+    ['🐶 Dogs', 'Low sales and low profit: change or take off the menu.', x => x.qty < avgQ && x.m < avgM]];
+  return `<div class="card"><h2>Menu engineering</h2>${G.map(([t, d, f]) => { const L = k.filter(f).sort((a, b) => b.qty - a.qty); return L.length ? `<h3 style="margin:10px 0 2px">${t}</h3><p class="mut small" style="margin:0 0 4px">${d}</p><p class="small" style="margin:0">${L.map(x => `${esc(x.name)} <span class="mut">(${x.qty}× · ${usd(x.m)} profit each)</span>`).join(', ')}</p>` : ''; }).join('')}</div>`;
 }

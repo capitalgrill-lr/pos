@@ -4,7 +4,8 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { esc, usd, lrd, money, tm, dtm, dayKey, toast } from '../util.js';
 import { A, acts, inputs, render } from '../ui.js';
-import { dayMoney } from './money.js';
+import { dayMoney, moneyCheck } from './money.js';
+import { uncheckedBefore } from './checks.js';
 import { docTotals } from './docs.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { sendMenu } from '../send.js';
@@ -127,7 +128,11 @@ function overview(D, s, x) {
   const shortN = S.all('shifts', sh => sh.closed_at && M.shiftCounts(sh) && D.includes(dayKey(sh.closed_at, M.settings().dayEnd))).filter(sh => (Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r < -0.009);
   const shortAmt = shortN.reduce((a, sh) => a - ((Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r), 0);
   const kitchenLate = S.all('kitchen_tickets', k => k.status !== 'served' && k.status !== 'ready' && Date.now() - new Date(k.created_at).getTime() > 20 * 60000).length;
+  const today0 = M.today(), yday0 = (d => { const z = new Date(d + 'T12:00:00'); z.setDate(z.getDate() - 1); return z.toISOString().slice(0, 10); })(today0);
+  const mcN = moneyCheck(today0).length + moneyCheck(yday0).length, unchecked = uncheckedBefore().length;
   const alerts = [
+    mcN && ['🚨', `Money check: ${mcN} problem(s) (bill paid twice, stock taken twice or money with no bill)`, 'money', '', 'hot'],
+    unchecked && ['📱', `${unchecked} mobile money payment(s) from earlier days not checked`, 'checks', '', 'warn'],
     newOnline && ['🛎', `${newOnline} online order${newOnline > 1 ? 's' : ''} waiting`, 'online', 'orders', 'hot'],
     bookReq && ['📅', `${bookReq} booking request${bookReq > 1 ? 's' : ''}`, 'online', 'bookings', 'hot'],
     kitchenLate && ['⏱', `${kitchenLate} kitchen/bar order${kitchenLate > 1 ? 's' : ''} over 20 min`, 'kitchen', '', 'warn'],
@@ -211,8 +216,13 @@ export function sendReport(D) {
     `Sales: *${usd(s.sales)}* (${s.paid.length} bills)`, `Received: ${usd(s.inU)} + ${lrd(s.inL)}`, `Expenses: ${usd(s.expU)} + ${lrd(s.expL)}`,
     ...Object.entries(s.methods).map(([k, v]) => `  ${k}: ${[v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : ''].filter(Boolean).join(' + ')}`),
     c && c.counted_usd != null ? `Cash counted: ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)} by ${c.counted_by || ''}` : '',
+    c && c.counted_usd != null && D.length === 1 ? (() => { const m = dayMoney(D[0]), d = (Number(c.counted_usd) - m.expectU) + (Number(c.counted_lrd || 0) - m.expectL) / r; return Math.abs(d) < 0.05 ? 'Drawer: correct ✓' : `Drawer: *${d > 0 ? 'OVER' : 'SHORT'} ${usd(Math.abs(d))}* (should be ${usd(m.expectU)} + ${lrd(m.expectL)})`; })() : '',
     c && c.closed_at ? `Day closed by ${c.closed_by} at ${tm(c.closed_at)}${c.note ? ' — ' + c.note : ''}` : '',
-    s.voided.length ? `Voided sales: ${s.voided.length}` : ''].filter(Boolean).join('\n');
+    s.voided.length ? `Voided sales: ${s.voided.length}` : '',
+    (() => { const t = {}; const ids = new Set(s.paid.map(o => o.id)); for (const l of S.all('order_items', l => ids.has(l.order_id) && !l.void)) t[l.name] = (t[l.name] || 0) + Number(l.qty); const top = Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 3); return top.length ? 'Best sellers: ' + top.map(([n, q]) => `${n} ${q}`).join(', ') : ''; })(),
+    ...(D.length === 1 ? (() => { const p = moneyCheck(D[0]); return p.length ? ['', `⚠️ *Money check: ${p.length} problem(s)* — open Money to fix`] : []; })() : []),
+    ...(D.length === 1 ? (() => { const st2 = M.settings(); const n = S.all('payments', p => !p.void && !p.checked_at && ['Orange Money', 'MTN MoMo', 'Bank transfer', 'Card'].includes(p.method) && Number(p.amount) > 0 && p.received_at && dayKey(p.received_at, st2.dayEnd) === D[0]).length; return n ? [`Mobile money not checked yet: ${n}`] : []; })() : []),
+    '', '_' + M.POWERED + '_'].filter((x, i, a) => x !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
   sendMenu({ title: 'Report ' + D[0] + (D.length > 1 ? ' to ' + D[D.length - 1] : ''), phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp number", message: msg, makePdf: () => reportPdf(D) });
 }
 export async function reportPdf(D) {

@@ -24,6 +24,8 @@ import { vEvents, vTeam } from './views/events.js';
 import { vClub, followUps } from './views/club.js';
 import { vOnline, onlineCount, newOrders } from './views/online.js';
 import { vTeam as vStaffPage } from './views/team.js';
+import { vChecks, mobilePays } from './views/checks.js';
+import { vCscreen, cscreenOn } from './views/cscreen.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -33,7 +35,7 @@ const NAV = [
   ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
   ['tables', 'Tables', 'tables', floor],
   ['online', 'Online', 'online', till],
-  ['orders', 'Bills', 'orders', floor],
+  ['orders', 'Bills', 'orders', u => floor(u) || M.canAudit(u)],
   ['rooms', 'Rooms', 'rooms', floor],
   ['kitchen', 'Kitchen', 'kitchen', u => u.role !== 'bar'],
   ['bar', 'Bar', 'bar', u => u.role !== 'kitchen'],
@@ -41,7 +43,8 @@ const NAV = [
   ['club', 'Rewards Club', 'gift', till],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
-  ['money', 'Money', 'money', till],
+  ['money', 'Money', 'money', u => till(u) || M.canAudit(u)],
+  ['checks', 'Checks', 'check', u => M.canAudit(u)],
   ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
@@ -60,7 +63,7 @@ function shell(body) {
   const newK = S.all('kitchen_tickets', k => k.status === 'new' && (k.station || 'kitchen') === 'kitchen').length;
   const newB = S.all('kitchen_tickets', k => k.status === 'new' && k.station === 'bar').length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
-  const badge = { orders: open, kitchen: newK, bar: newB, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
+  const badge = { orders: open, kitchen: newK, bar: newB, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 , checks: M.canAudit(u) ? mobilePays(M.today()).filter(p => !p.checked_at).length : 0};
   return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
     <div id="syncpill">${syncPill()}</div>
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
@@ -72,11 +75,12 @@ function shell(body) {
 
 function screen() {
   if (needsSetup()) return vSetup();
+  if (cscreenOn()) return vCscreen();
   if (!A.user) return vLogin();
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, checks: vChecks, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 

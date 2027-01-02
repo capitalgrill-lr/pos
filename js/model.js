@@ -21,6 +21,8 @@ export const BAILEY = { name: 'Bailey Caters', tagline: 'Great Food · Good Peop
   terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
 export const AREAS = ['Food', 'Drinks', 'Rooms'];
 export const PLACES = ['Restaurant', 'Bar', 'Lodge'];
+// Can check the money (read-only): owner, managers, and anyone the owner allows (e.g. a supervisor).
+export const canAudit = s => !!s && (s.role === 'owner' || s.role === 'manager' || s.can_audit === true);
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 export const isOwner = s => !!s && s.role === 'owner';
 export const hasOwner = () => S.all('staff', x => x.role === 'owner' && x.active !== false).length > 0;
@@ -30,7 +32,7 @@ export const ownerOK = s => isOwner(s) || (isMgr(s) && !hasOwner());
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
 // A shift result a manager marked as not counted (e.g. a shift that was left open for days).
 export const shiftCounts = s => !/^\[Not counted/.test(s.note || '');
-export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account';
+export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account' && p.method !== 'Deposit';
 
 // Time specials and happy hour: { price, from: '16:00', to: '19:00', days: [0..6] } (empty days = every day).
 export function specialNow(m, d = new Date()) {

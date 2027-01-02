@@ -4,6 +4,9 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, ago, mins, tm, dtm, toast } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 import { openOrder } from './order.js';
+import './deposits.js';
+import { showReceipt } from './pay.js';
+import { myShift } from './shifts.js';
 
 const openOrders = () => S.all('orders', o => o.status === 'open');
 
@@ -27,7 +30,8 @@ export function vTables() {
   };
   const busyN = open.length, owed = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
   return `<div class="page-h"><div><h1>Tables</h1><span class="mut small">${busyN} open bill${busyN === 1 ? '' : 's'} · ${usd(owed)} on the floor</span></div>
-    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button><button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button>${M.isMgr(A.user) ? '<button class="btn" data-act="tq_print">🖨 Print table numbers</button>' : ''}</div></div>
+    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button><button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button>${['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn" data-act="dp_new">+ Deposit</button>' : ''}${['owner', 'manager', 'cashier'].includes(A.user.role) && lastPaid() ? '<button class="btn" data-act="tb_last">🖨 Last receipt</button>' : ''}${M.isMgr(A.user) ? '<button class="btn" data-act="tq_print">🖨 Print table numbers</button>' : ''}</div></div>
+    ${lateReminder()}
     <div class="chips">${places.map(p => `<button class="chip${A.place === p ? ' on' : ''}" data-act="tb_place" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     ${loose.length ? `<div class="area-h"><h3>Walk-in, takeaway and other bills</h3><span class="tag">${loose.length}</span></div><div class="tgrid">${loose.map(o => card(o, o.table_label || o.number)).join('')}</div>` : ''}
     ${areas.map(a => `<div class="area-h"><h3>${esc(a)}</h3><span class="tag">${shown.filter(t => t.area === a && byTable.has(t.id)).length} busy</span>${mapMode && M.isMgr(A.user) ? `<button class="btn sm ${arranging ? 'go' : 'ghost'}" data-act="tb_arrange">${arranging ? 'Done arranging' : 'Arrange tables'}</button>` : ''}</div>
@@ -127,3 +131,14 @@ acts.rv_arr = el => {
   if (t && !S.all('orders', o => o.status === 'open' && o.table_id === t.id).length) openOrder(null, { table_id: t.id, table_label: t.name, place: t.area });
   else { toast(r.name + ' arrived'); render(); }
 };
+
+const lastPaid = () => { const me = (S.meta.device || {}).code; const L = S.all('orders', o => o.status === 'paid' && o.closed_at).sort((a, b) => b.closed_at.localeCompare(a.closed_at)); return L.find(o => o.device === me) || L[0] || null; };
+acts.tb_last = () => { const o = lastPaid(); if (o) showReceipt(o.id); };
+// Late at night: remind the cashier to end the shift and count the drawer before going home.
+export function lateReminder() {
+  const u = A.user, h = new Date().getHours(), end = Number(M.settings().dayEnd) || 5;
+  if (!u || !['owner', 'manager', 'cashier'].includes(u.role) || !(h >= 23 || h < end) || !myShift()) return '';
+  const open = S.all('orders', o => o.status === 'open').length;
+  return `<div class="warnbox" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span>🌙 It's late, ${esc(u.name.split(' ')[0])}. Before you go home: ${open ? `close the <b>${open} open bill(s)</b>, ` : ''}end your shift and count the drawer.</span><button class="btn sm pri" data-act="tb_endshift">End my shift</button></div>`;
+}
+acts.tb_endshift = () => { const s = myShift(); if (s) acts.sh_close({ dataset: { id: s.id } }); };
