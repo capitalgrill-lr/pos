@@ -263,6 +263,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   body>*:not(#printarea){display:none!important}
   #printarea{display:block;font:bold 12.5px/1.4 "Courier New",Courier,monospace;white-space:pre;color:#000!important;-webkit-text-stroke:.35px #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #printarea img{display:block;width:44mm;margin:0 auto 6px;filter:contrast(1.4)}
+  #printarea .pw{display:block;width:240px;text-align:center;font:600 8.5px/1.2 Arial,Helvetica,sans-serif;-webkit-text-stroke:0;margin-top:2px}
   #printarea.big{font:bold 16px/1.4 "Courier New",Courier,monospace;-webkit-text-stroke:.45px #000}
   @page{margin:4mm}
 }

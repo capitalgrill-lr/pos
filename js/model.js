@@ -51,6 +51,7 @@ export const DEFAULTS = {
   footer: 'Thank you! Come again.',
 };
 export const settings = () => ({ ...DEFAULTS, ...((S.meta.business || {}).settings || {}) });
+export const POWERED = 'Powered by Laala Biz Solution';
 export const seasonNow = () => season(settings().season);
 export const bizName = () => (S.meta.business || {}).name || 'Capital Grill';
 
@@ -166,7 +167,7 @@ export function receiptText(order, lines, pays, opts = {}) {
     o.push(line, 'Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#', 'Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
   }
   { const se = seasonNow(); if (se) o.push(line, c(se.line)); }
-  o.push(line, c(st.footer || ''));
+  o.push(line, c(st.footer || ''), '', c(POWERED));
   return o.join('\n');
 }
 export const pad2 = pad;

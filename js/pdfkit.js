@@ -77,6 +77,7 @@ export function finish(P, note = '') {
     const pay = [lk.om && 'Orange Money merchant ' + lk.om, lk.momo && 'MTN MoMo ' + lk.momo].filter(Boolean).join('   ·   ');
     P.text([note || (lk.name + (lk.tagline ? ' · ' + lk.tagline : '')), pay].filter(Boolean), L, H - 11.5);
     P.text(`Page ${i} of ${n}`, R, H - 11.5, { align: 'right' });
+    P.setFontSize(6.5); P.setTextColor(150); P.text('Powered by Laala Biz Solution', W / 2, H - 5.2, { align: 'center' });
     P.setFillColor(...lk.accent); P.rect(0, H - 3, W, 3, 'F');
   }
   return P;

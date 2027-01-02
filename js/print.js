@@ -4,7 +4,7 @@ import { $, esc, toast } from './util.js';
 export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
   p.className = big ? 'big' : '';
-  p.innerHTML = (withLogo ? '<img src="img/logo-print.jpg" alt="">' : '') + esc(text);
+  p.innerHTML = (withLogo ? '<img src="img/logo-print.jpg" alt="">' : '') + esc(text).replace(/^\s*Powered by Laala Biz Solution\s*$/m, '<small class="pw">Powered by Laala Biz Solution</small>');
   setTimeout(() => window.print(), 60);
 }
 
@@ -25,7 +25,7 @@ export async function receiptPdf(text, filename, withLogo = true) {
   const logo = withLogo ? await logoData() : null;
   if (logo) try { d.addImage(logo, 'JPEG', 23.5, 4, 33, 26.8); } catch (e) {}
   d.setFont('courier', 'bold'); d.setFontSize(9); d.setTextColor(0, 0, 0);
-  lines.forEach((l, i) => d.text(l, 6, top + i * lh));
+  lines.forEach((l, i) => { if (/Powered by Laala/.test(l)) { d.setFont('helvetica', 'normal'); d.setFontSize(6.5); d.text(l.trim(), 40, top + i * lh, { align: 'center' }); d.setFont('courier', 'bold'); d.setFontSize(9); } else d.text(l, 6, top + i * lh); });
   await saveBlob(d.output('blob'), filename, 'application/pdf');
 }
 
