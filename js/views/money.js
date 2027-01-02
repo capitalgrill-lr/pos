@@ -7,6 +7,7 @@ import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../
 import { sendReport } from './dash.js';
 import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
 import { deviceCopy } from './backup.js';
+import { stockForOrder, stockNeed, stockTaken } from './stock.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -43,6 +44,7 @@ function vDay(tabs) {
   return `<div class="page-h"><div><h1>Money</h1><span class="mut small">Business day ${esc(day)}${day === today ? ' (today)' : ''} · ends ${M.settings().dayEnd}:00 next morning</span></div>
     <div class="row" style="flex:none"><button class="btn" data-act="mo_day" data-v="-1">‹ Day before</button>${day !== today ? '<button class="btn" data-act="mo_day" data-v="1">Next day ›</button>' : ''}${till && !closed ? '<button class="btn pri" data-act="dc_close">Close the day</button>' : ''}</div></div>${tabs}${shiftBanner()}
     ${closed ? `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>🔒 This day was <b>closed</b> by ${esc(c.closed_by || '')} at ${tm(c.closed_at)}. Expenses and the cash count are locked.${c.note ? '<br>Note: ' + esc(c.note) : ''}</span><span class="row" style="flex:none"><button class="btn sm" data-act="dc_rep">Report PDF</button>${mgr ? '<button class="btn sm ghost" data-act="dc_reopen">Reopen</button>' : ''}</span></div>` : ''}
+    ${mgr ? checkCard(day) : ''}
     <div class="cards3">
       <div class="card"><small class="mut">Received US$</small><div class="big num">${usd(m.inU)}</div></div>
       <div class="card"><small class="mut">Received L$</small><div class="big num">${lrd(m.inL)}</div></div>
@@ -145,4 +147,57 @@ acts.dc_reopen = async () => {
   const ok = await approve('Reopen ' + day + ' so expenses and the cash count can be changed', true); if (!ok) return;
   const c = countRow(day); c.closed_at = null; c.closed_by = null; S.save('cash_counts', c);
   M.log('Reopened a closed day', day + ' · ' + ok.reason + ' · by ' + ok.by); render();
+};
+
+// ---------- Money check: finds bills paid twice, stock taken twice, and money with no paid bill ----------
+export function moneyCheck(d) {
+  const st = M.settings(), out = [];
+  const pays = S.all('payments', p => p.order_id && !p.void && !p.old && p.received_at && dayKey(p.received_at, st.dayEnd) === d);
+  const byOrder = {};
+  for (const p of pays) (byOrder[p.order_id] = byOrder[p.order_id] || []).push(p);
+  for (const [oid, L] of Object.entries(byOrder)) {
+    const o = S.get('orders', oid) || S.raw('orders', oid);
+    if (!o || o.deleted || o.status !== 'paid') {
+      const u = L.reduce((a, p) => a + (p.currency === 'LRD' ? Number(p.amount) / (Number(p.rate) || M.rate()) : Number(p.amount)), 0);
+      out.push({ kind: 'nobill', order: o, pays: L, text: `Money with no paid bill: ${L.map(p => p.method + ' ' + money(p.amount, p.currency)).join(' + ')} (receipt ${esc(L[0].receipt_no || '?')}${o ? ', bill is ' + (o.deleted ? 'deleted' : o.status) : ''}) · ≈ ${usd(u)}` });
+      continue;
+    }
+    const groups = {}; for (const p of L) (groups[p.received_at] = groups[p.received_at] || []).push(p);
+    const times = Object.keys(groups).sort();
+    if (times.length > 1) out.push({ kind: 'twice', order: o, extra: times.slice(1).flatMap(t => groups[t]),
+      text: `Bill ${esc(o.number)} (${esc(o.table_label || '')}, ${usd(o.total_usd)}) was paid ${times.length} times: ${times.map(t => tm(t) + ' ' + groups[t].filter(p => p.amount > 0).map(p => p.method + ' ' + money(p.amount, p.currency)).join(' + ')).join(' · ')}` });
+  }
+  // stock taken more than the bill needs
+  const seen = new Set(out.map(x => x.order && x.order.id));
+  for (const o of S.all('orders', o => o.status === 'paid' && o.closed_at && dayKey(o.closed_at, st.dayEnd) === d)) {
+    if (seen.has(o.id)) continue;
+    const need = stockNeed(o), had = stockTaken(o);
+    const extra = Object.keys(had).filter(id => (had[id] || 0) - (need[id] || 0) > 0.0001);
+    if (extra.length) out.push({ kind: 'stock', order: o, text: `Bill ${esc(o.number)} took stock twice: ${extra.map(id => { const s = S.get('stock_items', id); return (s ? esc(s.name) : 'item') + ' ' + Math.round((had[id] - (need[id] || 0)) * 100) / 100 + ' extra'; }).join(', ')}` });
+  }
+  return out;
+}
+function checkCard(d) {
+  const P = moneyCheck(d);
+  if (!P.length) return `<div class="info" style="margin-bottom:14px">✓ Money check: no bill paid twice, no stock taken twice, no money without a bill.</div>`;
+  return `<div class="card" style="margin-bottom:14px;border-color:#f0b4a8"><h2>⚠️ Money check found ${P.length} problem(s)</h2>
+    <p class="mut small" style="margin-top:0">Fixing cancels the extra payment (it was counted twice; no money moves) and puts the extra stock back. Every fix is recorded on Owner's watch.</p>
+    <div class="list">${P.map((x, i) => `<div class="li" style="flex-wrap:wrap"><div class="grow small">${x.text}</div>${x.kind === 'nobill' ? '' : `<button class="btn sm pri" data-act="mc_fix" data-i="${i}">Fix</button>`}</div>`).join('')}</div>
+    ${P.filter(x => x.kind !== 'nobill').length > 1 ? '<button class="btn go block" style="margin-top:10px" data-act="mc_fixall">Fix all</button>' : ''}</div>`;
+}
+async function fixOne(x, by) {
+  if (x.kind === 'twice') for (const p of x.extra) { p.void = true; p.void_reason = 'Counted twice (same bill paid again) · fixed by ' + by; S.save('payments', p); }
+  stockForOrder(x.order, -1);   // brings the stock back to exactly what the bill used
+  M.log('Fixed a money check problem', x.text.replace(/<[^>]+>/g, '') + ' · approved by ' + by);
+}
+acts.mc_fix = async el => {
+  const x = moneyCheck(day)[Number(el.dataset.i)]; if (!x) return render();
+  const ok = await approve('Fix: ' + x.text.replace(/<[^>]+>/g, '')); if (!ok) return;
+  await fixOne(x, ok.by); closeModal(); toast('Fixed'); render();
+};
+acts.mc_fixall = async () => {
+  const L = moneyCheck(day).filter(x => x.kind !== 'nobill'); if (!L.length) return;
+  const ok = await approve(`Fix ${L.length} problem(s) found by the money check`); if (!ok) return;
+  for (const x of L) await fixOne(x, ok.by);
+  closeModal(); toast(L.length + ' fixed'); render();
 };

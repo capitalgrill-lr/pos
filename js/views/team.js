@@ -122,7 +122,7 @@ acts.tm_pdf = async () => {
 // ---------------- advances, bonuses, deductions ----------------
 function vMoneyTab() {
   const list = S.all('staff_money', x => x.period === period).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const shorts = S.all('shifts', s => s.closed_at && s.opened_at.slice(0, 7) === period).map(s => ({ s, d: (Number(s.counted_usd) - Number(s.expected_usd)) + (Number(s.counted_lrd) - Number(s.expected_lrd)) / M.rate() })).filter(x => x.d < -0.009);
+  const shorts = S.all('shifts', s => s.closed_at && M.shiftCounts(s) && s.opened_at.slice(0, 7) === period).map(s => ({ s, d: (Number(s.counted_usd) - Number(s.expected_usd)) + (Number(s.counted_lrd) - Number(s.expected_lrd)) / M.rate() })).filter(x => x.d < -0.009);
   return `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn" style="flex:none" data-act="tm_m" data-v="-1">‹</button><b style="flex:none;font-size:18px">${monthName(period)}</b><button class="btn" style="flex:none" data-act="tm_m" data-v="1" ${period >= thisMonth() ? 'disabled' : ''}>›</button><span></span>
     <button class="btn pri" style="flex:none" data-act="tm_new" data-v="advance">+ Advance</button><button class="btn" style="flex:none" data-act="tm_new" data-v="bonus">+ Bonus</button><button class="btn" style="flex:none" data-act="tm_new" data-v="deduction">+ Deduction</button></div>
     ${shorts.length ? `<div class="warnbox">Till shortages this month: ${shorts.map(x => `${esc(x.s.staff_name)} ${usd(-x.d)} (${new Date(x.s.opened_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})`).join(' · ')}. Add a deduction if the cashier must pay it back.</div>` : ''}

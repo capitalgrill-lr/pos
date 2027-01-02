@@ -34,13 +34,24 @@ const diffTag = (got, want, cur) => {
 // Before taking money: cashiers and managers must have a shift open (the owner may skip).
 let afterShift = null;
 export const shiftRequired = () => M.settings().require_shift !== false;
+// A shift from an earlier business day that was never ended.
+export const oldShift = (u = A.user) => { const s = myShift(u); return s && dayKey(s.opened_at, M.settings().dayEnd) < M.today() ? s : null; };
 export function shiftGate(next) {
-  const u = A.user; if (!u || !['owner', 'manager', 'cashier'].includes(u.role) || !shiftRequired() || myShift()) return false;
+  const u = A.user; if (!u || !['owner', 'manager', 'cashier'].includes(u.role)) return false;
+  const old = oldShift(u);
+  if (old) {   // don't let yesterday's drawer and today's money mix
+    openModal(`${mhead('End yesterday\'s shift first')}<p style="margin-top:0">Your cash shift from <b>${esc(dayKey(old.opened_at, M.settings().dayEnd))}</b> (started ${dtm(old.opened_at)}) was never ended.</p>
+      <p>Count the drawer and end it now, then start today's shift. This keeps yesterday's money and today's money apart.</p>
+      <button class="btn pri block lg" data-act="sh_close" data-id="${old.id}">End that shift & count now</button>`);
+    return true;
+  }
+  if (!shiftRequired() || myShift()) return false;
   afterShift = next; acts.sh_open(); return true;
 }
 export function shiftBanner() {
   const u = A.user; if (!u || !['owner', 'manager', 'cashier'].includes(u.role)) return '';
   const s = myShift();
+  if (s && oldShift(u)) return `<div class="warnbox" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>⚠️ <b>${esc(u.name)}</b>, your shift from ${esc(dayKey(s.opened_at, M.settings().dayEnd))} is still open. End it and count the drawer before taking today's money.</span><button class="btn sm pri" data-act="sh_close" data-id="${s.id}">End old shift</button></div>`;
   return s ? '' : `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>💵 <b>${esc(u.name)}</b>, start your cash shift: count the float in the drawer so your cash is checked at the end.</span><button class="btn sm go" data-act="sh_open">Start my shift</button></div>`;
 }
 
@@ -48,7 +59,7 @@ export function vShifts() {
   const mgr = M.isMgr(A.user), mine = myShift();
   const list = S.all('shifts', s => mgr || s.staff_id === A.user.id).sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 60);
   const month = new Date().toISOString().slice(0, 7);
-  const short = {}; for (const s of S.all('shifts', s => s.closed_at && s.opened_at.slice(0, 7) === month)) {
+  const short = {}; for (const s of S.all('shifts', s => s.closed_at && M.shiftCounts(s) && s.opened_at.slice(0, 7) === month)) {
     const d = (Number(s.counted_usd) - Number(s.expected_usd)) + (Number(s.counted_lrd) - Number(s.expected_lrd)) / M.rate();
     short[s.staff_name] = (short[s.staff_name] || 0) + d;
   }
@@ -63,7 +74,7 @@ export function vShifts() {
     ${(S.meta.account || {}).role === 'owner' ? `<label class="tgl card" style="padding:12px 14px;margin-bottom:14px"><input type="checkbox" data-in="sh_req" ${shiftRequired() ? 'checked' : ''}><span><b>Cashiers and managers must start a shift before taking payments</b><br><span class="mut small">Recommended. Every cash payment is then counted under someone's name.</span></span></label>` : ''}
     <div class="card"><h2>Shifts</h2><div class="list">${list.map(s => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(s.staff_name)}</b> ${s.closed_at ? '' : '<span class="tag green">open now</span>'}<br>
       <span class="mut small">${dtm(s.opened_at)}${s.closed_at ? ' → ' + tm(s.closed_at) : ''} · float ${usd(s.float_usd || 0)} + ${lrd(s.float_lrd || 0)}${s.handed_to ? ' · handed to ' + esc(s.handed_to) : ''}${s.note ? ' · ' + esc(s.note) : ''}</span></div>
-      ${s.closed_at ? `<div style="text-align:right;flex:none"><span class="num small">${usd(s.counted_usd)} / ${lrd(s.counted_lrd)}</span><br>${diffTag(s.counted_usd, Number(s.expected_usd), 'USD')} ${diffTag(s.counted_lrd, Number(s.expected_lrd), 'LRD')}</div>` : mgr && s.staff_id !== A.user.id ? `<button class="btn sm" data-act="sh_close" data-id="${s.id}">Close it</button>` : ''}</div>`).join('') || '<p class="mut small">No shifts yet.</p>'}</div></div>`;
+      ${s.closed_at ? `<div style="text-align:right;flex:none"><span class="num small">${usd(s.counted_usd)} / ${lrd(s.counted_lrd)}</span><br>${M.shiftCounts(s) ? diffTag(s.counted_usd, Number(s.expected_usd), 'USD') + ' ' + diffTag(s.counted_lrd, Number(s.expected_lrd), 'LRD') + (M.ownerOK(A.user) || (mgr && s.staff_id !== A.user.id) ? `<br><button class="btn sm ghost" style="margin-top:4px" data-act="sh_nocount" data-id="${s.id}">Don't count this result</button>` : '') : '<span class="tag">Not counted</span>'}</div>` : mgr && s.staff_id !== A.user.id ? `<button class="btn sm" data-act="sh_close" data-id="${s.id}">Close it</button>` : ''}</div>`).join('') || '<p class="mut small">No shifts yet.</p>'}</div></div>`;
 }
 acts.sh_open = el => {
   if (el) afterShift = null;
@@ -174,3 +185,13 @@ export async function statementPdf(c) {
   K.finish(P);
   await saveBlob(P.output('blob'), 'Statement ' + c.name + '.pdf', 'application/pdf');
 }
+
+// A shift left open for days mixes many days of money, so its over/short is meaningless.
+// A manager can mark it "not counted": it then stays in the list but is left out of over/short totals and pay.
+acts.sh_nocount = async el => {
+  const s = S.get('shifts', el.dataset.id); if (!s) return;
+  const ok = await approve(`Don't count the over/short of ${s.staff_name}'s shift from ${dtm(s.opened_at)}`, true); if (!ok) return;
+  s.note = `[Not counted: ${ok.reason} · ${ok.by}]` + (s.note ? ' ' + s.note : ''); S.save('shifts', s);
+  M.log('Shift result not counted', `${s.staff_name} · ${dtm(s.opened_at)} → ${dtm(s.closed_at)} · ${ok.reason} · approved by ${ok.by}`);
+  closeModal(); toast('That shift result is no longer counted'); render();
+};

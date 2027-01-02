@@ -28,6 +28,8 @@ export const hasOwner = () => S.all('staff', x => x.role === 'owner' && x.active
 export const ownerOK = s => isOwner(s) || (isMgr(s) && !hasOwner());
 
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
+// A shift result a manager marked as not counted (e.g. a shift that was left open for days).
+export const shiftCounts = s => !/^\[Not counted/.test(s.note || '');
 export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account';
 
 // Time specials and happy hour: { price, from: '16:00', to: '19:00', days: [0..6] } (empty days = every day).

@@ -57,10 +57,28 @@ export async function applyRemote(t, rows) {
     if (!r || !r.id) continue;
     const key = t + ':' + r.id;
     if (outbox.has(key)) continue;            // our own newer change is still waiting to upload
+    const cur = tab(t).get(r.id);
+    // Never go back to an older copy (e.g. a slow download that started before our last change
+    // was uploaded). updated_at is always the server's clock, so this comparison is safe.
+    if (cur && cur.updated_at && r.updated_at && r.updated_at < cur.updated_at) continue;
     tab(t).set(r.id, r); pairs.push([key, r]); changed = true;
   }
   await db.putMany('rows', pairs);
   if (changed) emit(t);
+}
+// After an upload: take the server's copy (with the server's time) for each record we sent,
+// unless we changed that record again while it was uploading. Done in one step, so nothing
+// older can slip in between.
+export async function acceptPushed(t, sent, rows) {
+  const byId = new Map((rows || []).map(r => [r.id, r])), pairs = [], gone = [];
+  for (const [key, o] of sent) {
+    const cur = outbox.get(key); if (!cur || cur.rev !== o.rev) continue;   // changed again: keep ours, upload again
+    outbox.delete(key); gone.push(key);
+    const r = byId.get(o.row.id); if (r) { tab(t).set(r.id, r); pairs.push([key, r]); }
+  }
+  for (const k of gone) await db.del('outbox', k);
+  await db.putMany('rows', pairs);
+  if (pairs.length) emit(t);
 }
 
 export async function setMeta(k, v) { meta[k] = v; await db.put('meta', k, v); emit('meta'); }

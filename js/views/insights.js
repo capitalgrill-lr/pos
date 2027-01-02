@@ -47,7 +47,7 @@ export function stats(D) {
   const ch = { pos: { n: 0, usd: 0 }, qr: { n: 0, usd: 0 }, online: { n: 0, usd: 0 } };
   for (const o of paid) { const k = ch[o.channel] ? o.channel : 'pos'; ch[k].n++; ch[k].usd += Number(o.total_usd || 0); }
   const exp = S.all('expenses', e => set.has(e.day)).reduce((a, e) => a + (e.currency === 'LRD' ? Number(e.amount) / M.rate() : Number(e.amount)), 0);
-  const shifts = S.all('shifts', s => s.closed_at && inP(s.closed_at)).map(s => ({ name: s.staff_name, d: (Number(s.counted_usd) - Number(s.expected_usd)) + (Number(s.counted_lrd) - Number(s.expected_lrd)) / M.rate() }));
+  const shifts = S.all('shifts', s => s.closed_at && M.shiftCounts(s) && inP(s.closed_at)).map(s => ({ name: s.staff_name, d: (Number(s.counted_usd) - Number(s.expected_usd)) + (Number(s.counted_lrd) - Number(s.expected_lrd)) / M.rate() }));
   const short = {}; for (const x of shifts) short[x.name] = (short[x.name] || 0) + x.d;
   const voids = S.all('orders', o => o.status === 'void' && inP(o.closed_at)).length;
   const guests = paid.reduce((a, o) => a + (Number(o.guests) || 0), 0);

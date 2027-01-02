@@ -61,15 +61,11 @@ async function push() {
     for (let i = 0; i < list.length; i += 200) {
       const chunk = list.slice(i, i + 200);
       const { data, error } = await client().from(t).upsert(chunk.map(([, o]) => o.row), { onConflict: 'id' }).select();
-      if (!error) {
-        for (const [key, o] of chunk) await S.markPushed(key, o.rev);
-        if (data) await S.applyRemote(t, data);
-        continue;
-      }
+      if (!error) { await S.acceptPushed(t, chunk, data); continue; }
       // One bad record must not block everything: try them one by one.
       for (const [key, o] of chunk) {
         const r = await client().from(t).upsert([o.row], { onConflict: 'id' }).select();
-        if (!r.error) { await S.markPushed(key, o.rev); if (r.data) await S.applyRemote(t, r.data); }
+        if (!r.error) await S.acceptPushed(t, [[key, o]], r.data);
         else if (/network|fetch|Failed/i.test(r.error.message || '')) throw r.error;
         else if (SCHEMA.test(r.error.message || '') || /^(PGRST20[45]|42P01|42703)$/.test(r.error.code || '')) {
           // The database has not been updated for this version yet: keep the record and try again later.

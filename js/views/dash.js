@@ -124,7 +124,7 @@ function overview(D, s, x) {
   const newOnline = S.all('orders', o => o.status === 'pending' && o.online_status === 'new').length;
   const bookReq = S.all('reservations', r => r.status === 'requested').length;
   const low = lowStock().length;
-  const shortN = S.all('shifts', sh => sh.closed_at && D.includes(dayKey(sh.closed_at, M.settings().dayEnd))).filter(sh => (Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r < -0.009);
+  const shortN = S.all('shifts', sh => sh.closed_at && M.shiftCounts(sh) && D.includes(dayKey(sh.closed_at, M.settings().dayEnd))).filter(sh => (Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r < -0.009);
   const shortAmt = shortN.reduce((a, sh) => a - ((Number(sh.counted_usd) - Number(sh.expected_usd)) + (Number(sh.counted_lrd) - Number(sh.expected_lrd)) / r), 0);
   const kitchenLate = S.all('kitchen_tickets', k => k.status !== 'served' && k.status !== 'ready' && Date.now() - new Date(k.created_at).getTime() > 20 * 60000).length;
   const alerts = [

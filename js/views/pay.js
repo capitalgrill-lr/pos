@@ -35,7 +35,10 @@ const dueIn = (s, cur) => cur === 'LRD' ? Math.round(s.rem * s.t.rate) : Math.ro
 
 export function openPay(orderId, skipGate) {
   if (!skipGate && shiftGate(skip => openPay(orderId, skip))) return;
-  const o = S.get('orders', orderId), t = M.totals(o, M.orderLines(o.id));
+  const o = S.get('orders', orderId); if (!o) return toast('Bill not found');
+  if (o.status !== 'open') { toast(o.status === 'paid' ? 'This bill is already paid' : 'This bill is closed'); return o.status === 'paid' ? showReceipt(o.id) : null; }
+  if (paidBefore(o.id)) { toast('Money was already taken for this bill (maybe on another till). Check Bills before taking more.'); return showReceipt(o.id); }
+  const t = M.totals(o, M.orderLines(o.id));
   P = { orderId, m: t.onlyLrd ? 'cash_lrd' : 'cash_usd', cur: t.onlyLrd ? 'LRD' : 'USD', list: [] };
   draw();
 }
@@ -171,9 +174,15 @@ acts.py_pts = () => {
   P.list.push({ method: 'Loyalty points', currency: 'USD', amount, ref: blocks * 100 + ' points' }); draw();
 };
 
+// Money already recorded for this bill (e.g. paid on another till, or a double tap).
+const paidBefore = id => S.all('payments', p => p.order_id === id && !p.void && Number(p.amount) > 0).length > 0;
 function finish() {
+  if (!P || P.finishing) return;
   const s = state(), o = s.o, now = nowIso();
   if (!s.done) return;
+  const fresh = S.get('orders', o.id);
+  if (!fresh || fresh.status !== 'open' || paidBefore(o.id)) { P = null; closeModal(); toast('This bill was already paid. It was NOT charged again.'); render(); return; }
+  P.finishing = true;
   for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null });
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);

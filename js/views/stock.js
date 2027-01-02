@@ -32,12 +32,26 @@ export function unitCostUsd(mi) {
   return any ? c : null;
 }
 // Called when a bill is paid (sign -1) or a paid sale is voided (sign +1).
-export function stockForOrder(order, sign) {
-  const lines = M.orderLines(order.id).filter(l => !l.void && l.item_id);
+// What a bill should take out of stock, per stock item.
+export function stockNeed(order) {
   const tot = {};
-  for (const l of lines) { const mi = S.get('menu_items', l.item_id); if (!mi) continue; for (const u of usesOf(mi)) tot[u.id] = (tot[u.id] || 0) + Number(l.qty) * u.qty; }
-  for (const [id, qty] of Object.entries(tot))
-    S.save('stock_moves', { stock_item_id: id, kind: sign < 0 ? 'sale' : 'return', qty: Math.round(qty * 1000) / 1000, ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
+  for (const l of M.orderLines(order.id).filter(l => !l.void && l.item_id)) { const mi = S.get('menu_items', l.item_id); if (!mi) continue; for (const u of usesOf(mi)) tot[u.id] = (tot[u.id] || 0) + Number(l.qty) * u.qty; }
+  return tot;
+}
+// What has actually been taken out for this bill so far (sales minus returns).
+export function stockTaken(order) {
+  const t = {};
+  for (const m of S.all('stock_moves', m => m.ref === order.number && (m.kind === 'sale' || m.kind === 'return'))) t[m.stock_item_id] = (t[m.stock_item_id] || 0) + (m.kind === 'sale' ? 1 : -1) * Number(m.qty);
+  return t;
+}
+// Sale: bring this bill's stock to exactly what it should be (never takes it twice).
+// Void (sign +1): put back whatever was taken.
+export function stockForOrder(order, sign) {
+  const need = sign < 0 ? stockNeed(order) : {}, had = stockTaken(order);
+  for (const id of new Set([...Object.keys(need), ...Object.keys(had)])) {
+    const d = Math.round(((need[id] || 0) - (had[id] || 0)) * 1000) / 1000; if (!d) continue;
+    S.save('stock_moves', { stock_item_id: id, kind: d > 0 ? 'sale' : 'return', qty: Math.abs(d), ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
+  }
 }
 export const lowStock = () => S.all('stock_items', s => s.active !== false && Number(s.reorder_level) > 0 && onHand(s.id) <= Number(s.reorder_level));
 
