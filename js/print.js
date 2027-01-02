@@ -2,6 +2,7 @@
 import { $, esc, toast } from './util.js';
 
 export function printText(text, withLogo = true, big = false) {
+  if (window.__DEMO__ && !/TRAINING DEMO/.test(text)) text = '*** TRAINING DEMO ***\nNOT REAL\n' + text;
   const p = $('#printarea');
   p.className = big ? 'big' : '';
   p.innerHTML = (withLogo ? '<img src="img/logo-print.jpg" alt="">' : '') + esc(text).replace(/^\s*Powered by Laala Biz Solution\s*$/m, '<small class="pw">Powered by Laala Biz Solution</small>');

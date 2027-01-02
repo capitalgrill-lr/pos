@@ -78,6 +78,7 @@ export function finish(P, note = '') {
     P.text([note || (lk.name + (lk.tagline ? ' · ' + lk.tagline : '')), pay].filter(Boolean), L, H - 11.5);
     P.text(`Page ${i} of ${n}`, R, H - 11.5, { align: 'right' });
     P.setFontSize(6.5); P.setTextColor(150); P.text('Powered by Laala Biz Solution', W / 2, H - 5.2, { align: 'center' });
+    if (window.__DEMO__) { P.setFont('helvetica', 'bold'); P.setFontSize(40); P.setTextColor(230, 120, 120); P.text('TRAINING DEMO · NOT REAL', W / 2, H / 2, { align: 'center', angle: 30 }); }
     P.setFillColor(...lk.accent); P.rect(0, H - 3, W, 3, 'F');
   }
   return P;

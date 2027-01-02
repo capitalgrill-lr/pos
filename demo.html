@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Capital Grill POS · TRAINING DEMO</title>
+<meta name="theme-color" content="#120e0d">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CG POS">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="demo">
+<div class="demobar">🎓 TRAINING DEMO<span class="dl"> · fake numbers · nothing here is real or saved to the business</span> <button onclick="window.__demoPins()">PINs</button><button onclick="window.__demoReset()">Reset</button><a href="./">Real app ›</a></div>
+<div id="app"><div class="boot"><img src="img/logo.jpg" alt="Capital Grill"><p>Loading…</p></div></div>
+<div id="modal"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="printarea"></div>
+<script>
+// Training demo: its own storage on this device (never the real data), and no connection to the real database.
+window.__DEMO__ = true;
+(() => { const P = 'demo:', S = Storage.prototype, g = S.getItem, st = S.setItem, r = S.removeItem;
+  S.getItem = function (k) { return g.call(this, this === localStorage ? P + k : k); };
+  S.setItem = function (k, v) { return st.call(this, this === localStorage ? P + k : k, v); };
+  S.removeItem = function (k) { return r.call(this, this === localStorage ? P + k : k); }; })();
+</script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/demo.js"></script>
+</body>
+</html>

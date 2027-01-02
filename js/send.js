@@ -20,6 +20,7 @@ let job = null;
  *         phone, phoneLabel }
  */
 export function sendMenu(opts) {
+  if (window.__DEMO__ && opts.message && !/TRAINING DEMO/.test(opts.message)) opts.message = '[TRAINING DEMO — not real]\n' + opts.message;
   job = opts; job.size = job.size || 'a4';
   const canShareFiles = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }));
   openModal(`${mhead(esc(opts.title))}

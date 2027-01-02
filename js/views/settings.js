@@ -269,7 +269,8 @@ function device() {
     ${faceOn(A.user.id) ? '' : `<button class="btn" data-act="fc_on" style="margin-top:10px">Turn on for me (${esc(A.user.name)})</button>`}</div>`;
   const csCard = `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>📺 Customer screen</h2><p class="mut small">Turn this device (an old phone or tablet facing the customer) into a screen that shows the bill as the cashier adds items, the total in US$ and L$, and your Orange Money / MoMo numbers. It follows one till. To stop it, tap ⋯ in the corner and enter a manager PIN.</p>
     <div class="row"><select id="cs-dev">${S.all('devices').filter(x => x.id !== d.id).map(x => `<option value="${esc(x.code)}">${esc(x.name)} (${esc(x.code)})</option>`).join('') || '<option value="">No other device yet</option>'}</select><button class="btn go" style="flex:none" data-act="cs_start">Start</button></div></div>`;
-  return faceCard + csCard + `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
+  const demoCard = `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>🎓 Training demo</h2><p class="mut small">A copy of the app full of fake numbers for teaching staff. It never touches the real business and keeps its own data on this device.</p><a class="btn go" href="demo.html" target="_blank" rel="noopener">Open the training demo</a></div>`;
+  return demoCard + faceCard + csCard + `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}

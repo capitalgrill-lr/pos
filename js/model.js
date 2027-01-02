@@ -141,7 +141,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
   const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());
-  const o = [c(bizName().toUpperCase()), c('Restaurant & Lodge')];
+  const o = [...(window.__DEMO__ ? [c('*** TRAINING DEMO ***'), c('NOT A REAL RECEIPT')] : []), c(bizName().toUpperCase()), c('Restaurant & Lodge')];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));
   if (st.phone) o.push(c('Tel ' + st.phone));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));

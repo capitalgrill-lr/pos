@@ -441,3 +441,9 @@ body[data-season=thanks]{--l1:#e08a2c;--l2:#f5c542;--l3:#a0522d;--l4:#ffffff}
 #modal .btn.lg{min-height:56px;font-size:17px}
 .li.b-paid{border-left:4px solid var(--pay)}.li.b-open{border-left:4px solid #e0b43a}.li.b-late{border-left:4px solid #e8492f;background:#fff6ee}.li.b-void{border-left:4px solid #b3261e;opacity:.8}.li.b-inv{border-left:4px solid #3b82f6}
 @media(min-width:1100px){#main{padding-left:32px;padding-right:32px}.cards3,.tiles{gap:16px}}
+/* ---- training demo ---- */
+.demobar{position:fixed;top:0;left:0;right:0;height:28px;z-index:9999;background:repeating-linear-gradient(45deg,#f5c542,#f5c542 14px,#ffd866 14px,#ffd866 28px);color:#2a1a00;font:800 12px/28px Manrope,system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.demobar button,.demobar a{margin-left:6px;font:800 11px Manrope,system-ui,sans-serif;background:#2a1a00;color:#ffd866;border:0;border-radius:99px;padding:3px 9px;text-decoration:none}
+body.demo #app{padding-top:28px}body.demo .shell,body.demo div.lg,body.demo .login,body.demo .cscreen{height:calc(100dvh - 28px);min-height:0}
+@media(max-width:600px){.demobar{font-size:10px}}
+@media(max-width:700px){.demobar .dl{display:none}}
