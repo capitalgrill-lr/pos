@@ -22,6 +22,7 @@ export function vSetup() {
   if (step === 'signin') return wrap(`<p class="sub">Set up this device</p><div class="panel">
     <h2 style="margin-bottom:6px">Sign in</h2>
     <p class="mut small" style="margin-top:0">Use the Capital Grill owner login, or the staff devices login. This is done once on each phone, tablet or computer.</p>${e}
+    ${(() => { let m = ''; try { m = localStorage.getItem('cgpos-removed') || ''; } catch (e) {} return m ? `<div class="warnbox" style="margin-bottom:12px">${esc(m)}</div>` : ''; })()}
     <label class="f">Email<input id="su-email" type="email" autocomplete="username" value="${esc(email)}" autofocus></label>
     <label class="f">Password<input id="su-pw" type="password" autocomplete="current-password" data-enter="su_signin"></label>
     <button class="btn pri block lg" data-act="su_signin">Sign in</button></div>`);
@@ -41,7 +42,7 @@ export function vSetup() {
 }
 
 acts.su_signin = async () => {
-  email = $('#su-email').value.trim(); const pw = $('#su-pw').value;
+  email = $('#su-email').value.trim(); const pw = $('#su-pw').value; try { localStorage.removeItem('cgpos-removed'); } catch (e) {}
   if (!email || !pw) { err = 'Enter the email and password.'; return render(); }
   if (!navigator.onLine) { err = 'This first sign-in needs internet.'; return render(); }
   err = ''; busy = 'Signing in…'; render();
@@ -73,7 +74,7 @@ function seed() {
 acts.su_device = async () => {
   const name = $('#su-dev').value.trim();
   if (!name) { err = 'Give this device a name.'; return render(); }
-  const used = new Set(S.all('devices').map(d => d.code));
+  const used = new Set(S.rawAll('devices').map(d => d.code));   // never reuse a removed device's code (receipt numbers)
   let code = 'A'; for (const c of 'ABCDEFGHJKLMNPQRSTUVWXYZ') if (!used.has(c)) { code = c; break; }
   const d = S.save('devices', { id: uuid(), name, code, last_seen: new Date().toISOString() });
   await S.setMeta('device', { id: d.id, name, code });

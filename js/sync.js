@@ -117,6 +117,7 @@ export async function run() {
     await push();
     await pull();
     startLive();
+    await deviceCheck();
     status.last = Date.now(); status.error = keepErr || (pullSchemaErr ? 'Database update needed (see Settings → Device & sync)' : '');
     if (!keepErr && !pullSchemaErr && S.meta.dbUpdate) await S.setMeta('dbUpdate', null);
   } catch (e) {
@@ -160,4 +161,17 @@ export async function saveBusinessSettings(settings) {
   if (error) throw new Error(error.message);
   if (!data || !data.length) throw new Error('Only the owner login can change these settings');
   await S.setMeta('business', data[0]);
+}
+
+// The owner removed this device: upload anything left, then sign it out and clear it.
+// Otherwise note when it was last online (at most every 10 minutes).
+async function deviceCheck() {
+  const me = S.meta.device; if (!me || !me.id) return;
+  const row = S.raw('devices', me.id);
+  if (row && row.deleted) {
+    if (S.pendingCount()) return;   // upload first, next round signs out
+    try { localStorage.setItem('cgpos-removed', `This device ("${row.name}") was removed by the owner. Ask the owner if it should be set up again.`); localStorage.removeItem('cgpos-user'); } catch (e) {}
+    await signOut(); await S.wipe(); location.reload(); return;
+  }
+  if (row && (!row.last_seen || Date.now() - new Date(row.last_seen) > 6e5)) { row.last_seen = new Date().toISOString(); S.save('devices', row); }
 }

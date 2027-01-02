@@ -6,7 +6,7 @@ import { startFaceSetup } from './login.js';
 import { SEASONS } from '../season.js';
 import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
-import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } from '../ui.js';
 import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
 import { backupCard, downloadBackup } from './backup.js';
@@ -274,12 +274,20 @@ function device() {
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
       <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="info.capitalgrilloffice+devices@gmail.com"></label></div>
       <div class="row" style="margin-top:10px"><button class="btn go" data-act="dv_allow">Allow this login</button><button class="btn danger" data-act="dv_block">Block this login</button></div></div>` : ''}
-    <div class="card" style="max-width:720px"><h2>Devices</h2><div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span></div></div>`).join('')}</div>
+    <div class="card" style="max-width:720px"><h2>Devices</h2>${M.ownerOK(A.user) ? '<p class="mut small" style="margin:0">The owner can remove a lost, stolen or old device. It signs itself out and its data is cleared the next time it goes online. Sales it already uploaded stay safe.</p>' : ''}
+    <div class="list" style="margin-top:10px">${S.all('devices').sort((a, b) => String(b.last_seen || '').localeCompare(String(a.last_seen || ''))).map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span>${x.id === d.id ? ' <span class="tag green">this device</span>' : ''}<br><span class="mut small">${x.last_seen ? 'Last online ' + dtm(x.last_seen) : 'Not seen yet'}</span></div>${M.ownerOK(A.user) && x.id !== d.id ? `<button class="btn sm danger" data-act="dv_remove" data-id="${x.id}">Remove</button>` : ''}</div>`).join('')}</div>
     ${errs.length ? `<h3 style="margin-top:14px">Upload problems</h3><p class="mut small">${errs.slice(-5).map(e => esc(dtm(e.at) + ' · ' + e.table + ' · ' + e.msg)).join('<br>')}</p>` : ''}</div>`;
 }
 acts.dv_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
 acts.dv_allow = async () => { try { await Y.rpc('add_device_account', { device_email: $('#dv-email').value.trim() }); toast('Allowed. Staff devices can now sign in with it.'); } catch (e) { toast(e.message); } };
 acts.dv_block = async () => { if (!(await ask('Block this login?', 'Every device signed in with it stops syncing straight away.', 'Block', true))) return; try { await Y.rpc('remove_device_account', { device_email: $('#dv-email').value.trim() }); toast('Blocked'); } catch (e) { toast(e.message); } };
+acts.dv_remove = async el => {
+  const x = S.get('devices', el.dataset.id); if (!x || !M.ownerOK(A.user)) return;
+  const ok = await approve(`Remove the device "${x.name}" (${x.code}). It will be signed out and cleared the next time it is online.`, true); if (!ok) return;
+  S.remove('devices', x);
+  M.log('Removed a device', `${x.name} (${x.code}) · ${ok.reason} · by ${ok.by}`);
+  closeModal(); toast(x.name + ' removed'); render();
+};
 acts.dv_signout = async () => {
   if (S.pendingCount()) return toast('Some changes have not uploaded yet. Connect to the internet and sync first.');
   if (!(await ask('Sign this device out?', 'The data is removed from this device (it stays safe online). You will need the login email and password to use it again.', 'Sign out', true))) return;
